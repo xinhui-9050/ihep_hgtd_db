@@ -24,10 +24,10 @@ def _calculate_statistics(series: pd.Series) -> dict[str, int | float | None]:
     }
 
 
-def calculate_dimension_statistics(
-    df: pd.DataFrame,
-    batch: str | None = None,
-) -> dict[str, object]:
+def calculate_dimension_statistics(df: pd.DataFrame,
+                                   batch: str | None = None,
+                                  ) -> dict[str, str | float | None]:
+    
     result = search_modules(df, batch=batch)
 
     if result.empty:
@@ -38,4 +38,17 @@ def calculate_dimension_statistics(
         "MODULE_COUNT": len(result),
         "MODULE_LENGTH": _calculate_statistics(result["MODULE_LENGTH"]),
         "MODULE_WIDTH": _calculate_statistics(result["MODULE_WIDTH"]),
+        "ASIC_MF_EDGE_OUTER_HV": _calculate_statistics(result["ASIC_MF_EDGE_OUTER_HV"]),
+        "ASIC_MF_EDGE_CENTER_HV": _calculate_statistics(result["ASIC_MF_EDGE_CENTER_HV"]),
+        "ASIC_MF_EDGE_OUTER_LV": _calculate_statistics(result["ASIC_MF_EDGE_OUTER_LV"]),
+        "ASIC_MF_EDGE_CENTER_LV": _calculate_statistics(result["ASIC_MF_EDGE_CENTER_LV"]),
     }
+
+def  calculate_asic_mf_edge_metrics(df: pd.DataFrame,
+                                    module_ids: list[str] | None = None,
+                                   ) -> list[dict[str, object]]:
+    
+    result = df.copy()
+
+    return result.reset_index(drop=True)
+

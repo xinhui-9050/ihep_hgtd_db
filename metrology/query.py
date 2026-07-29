@@ -1,11 +1,10 @@
 import pandas as pd
 
 
-def search_modules(
-    df: pd.DataFrame,
-    module_ids: list[str] | None = None,
-    batch: str | None = None,
-) -> pd.DataFrame:
+def search_modules(df: pd.DataFrame,
+                   module_ids: list[str] | None = None,
+                   batch: str | None = None,
+                  ) -> pd.DataFrame:
     result = df.copy()
 
     if module_ids is not None:
@@ -28,17 +27,16 @@ def search_modules(
     return result.reset_index(drop=True)
 
 
-def get_module_data(
-    df: pd.DataFrame,
-    serial_number: str,
-) -> dict[str, str | float | None]:
+def get_module_data(df: pd.DataFrame,
+                    serial_number: str,
+                   ) -> dict[str, str | float | None]:
     result = search_modules(df, module_ids=[serial_number])
 
     if result.empty:
-        raise ValueError(f"未找到模块: {serial_number}")
+        raise ValueError(f"Cannot find module: {serial_number}")
 
     if len(result) > 1:
-        raise ValueError(f"模块SN重复: {serial_number}")
+        raise ValueError(f"Module SN is not unique: {serial_number}")
 
     module = result.iloc[0]
 
@@ -55,4 +53,25 @@ def get_module_data(
             if pd.isna(module["MODULE_WIDTH"])
             else float(module["MODULE_WIDTH"])
         ),
+        "ASIC_MF_EDGE_OUTER_HV": (
+            None
+            if pd.isna(module["ASIC_MF_EDGE_OUTER_HV"])
+            else float(module["ASIC_MF_EDGE_OUTER_HV"])
+        ),
+        "ASIC_MF_EDGE_CENTER_HV": (
+            None
+            if pd.isna(module["ASIC_MF_EDGE_CENTER_HV"])
+            else float(module["ASIC_MF_EDGE_CENTER_HV"])
+        ),
+        "ASIC_MF_EDGE_OUTER_LV": (
+            None
+            if pd.isna(module["ASIC_MF_EDGE_OUTER_LV"])
+            else float(module["ASIC_MF_EDGE_OUTER_LV"])
+        ),
+        "ASIC_MF_EDGE_CENTER_LV": (
+            None
+            if pd.isna(module["ASIC_MF_EDGE_CENTER_LV"])
+            else float(module["ASIC_MF_EDGE_CENTER_LV"])
+        ),
+        
     }
