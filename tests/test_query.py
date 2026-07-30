@@ -11,6 +11,10 @@ def make_test_data() -> pd.DataFrame:
             "BATCH": ["1", "1", "2"],
             "MODULE_LENGTH": [22.30, 22.32, 22.34],
             "MODULE_WIDTH": [40.40, 40.42, 40.44],
+            "ASIC_MF_EDGE_OUTER_HV": [2.20, 2.50, 2.30],
+            "ASIC_MF_EDGE_CENTER_HV": [2.00, 1.90, 2.10],
+            "ASIC_MF_EDGE_OUTER_LV": [2.10, 2.20, 2.10],
+            "ASIC_MF_EDGE_CENTER_LV": [1.90, 1.80, 2.00],
         }
     )
 
@@ -23,11 +27,15 @@ def test_get_module_data():
         "BATCH": "1",
         "MODULE_LENGTH": 22.32,
         "MODULE_WIDTH": 40.42,
+        "ASIC_MF_EDGE_OUTER_HV": 2.50,
+        "ASIC_MF_EDGE_CENTER_HV": 1.90,
+        "ASIC_MF_EDGE_OUTER_LV": 2.20,
+        "ASIC_MF_EDGE_CENTER_LV": 1.80,
     }
 
 
 def test_get_unknown_module_data():
-    with pytest.raises(ValueError, match="未找到模块"):
+    with pytest.raises(ValueError, match="Cannot find module"):
         get_module_data(make_test_data(), "UNKNOWN")
 
 

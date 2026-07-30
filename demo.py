@@ -7,6 +7,8 @@ ACTIONS = (
     "statistics",
     "dimensions",
     "histograms",
+    "asic-mf-edge",
+    "loading-status",
 )
 
 
@@ -83,7 +85,24 @@ def main() -> None:
             bins=args.bins,
         )
 
-    if {"dimensions", "histograms"} & set(args.actions):
+    if "asic-mf-edge" in args.actions:
+        from metrology.plots import plot_asic_mf_edge_metrics
+
+        plot_asic_mf_edge_metrics(modules)
+
+    if "loading-status" in args.actions:
+        from metrology.analysis import classify_module_loading_status
+
+        pprint(
+            classify_module_loading_status(modules),
+            sort_dicts=False,
+        )
+
+    if {
+        "dimensions",
+        "histograms",
+        "asic-mf-edge",
+    } & set(args.actions):
         import matplotlib.pyplot as plt
 
         plt.show()

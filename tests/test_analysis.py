@@ -1,7 +1,12 @@
 import pandas as pd
 import pytest
 
-from metrology.analysis import calculate_dimension_statistics
+from metrology.analysis import (
+    calculate_asic_mf_edge_metrics,
+    calculate_dimension_statistics,
+    check_asic_mf_edge_spec,
+    classify_module_loading_status,
+)
 
 
 def make_test_data() -> pd.DataFrame:
@@ -11,6 +16,14 @@ def make_test_data() -> pd.DataFrame:
             "BATCH": ["1", "1", "2"],
             "MODULE_LENGTH": [22.30, 22.32, 22.34],
             "MODULE_WIDTH": [40.40, 40.42, 40.44],
+            "ASIC_MF_EDGE_OUTER_HV": [2.20, 2.50, 2.30],
+            "ASIC_MF_EDGE_CENTER_HV": [2.00, 1.90, 2.10],
+            "ASIC_MF_EDGE_OUTER_LV": [2.10, 2.20, 2.10],
+            "ASIC_MF_EDGE_CENTER_LV": [1.90, 1.80, 2.00],
+            "MODULE_FLEX_OVERHANGS_SENSOR": [False, True, False],
+            "ROTATION_ANGLE_ASIC_MF_HV": [0.05, 0.02, 0.10],
+            "ROTATION_ANGLE_ASIC_MF_LV": [-0.05, 0.02, 0.01],
+            "DISTANCE_CENTER_MF_HYBRIDS": [0.05, 0.05, 0.05],
         }
     )
 
@@ -31,3 +44,47 @@ def test_calculate_batch_dimension_statistics():
     assert result["MODULE_COUNT"] == 2
     assert result["MODULE_LENGTH"]["MEAN"] == pytest.approx(22.31)
     assert result["MODULE_WIDTH"]["MEAN"] == pytest.approx(40.41)
+
+
+def test_calculate_asic_mf_edge_metrics():
+    result = calculate_asic_mf_edge_metrics(
+        make_test_data(),
+        module_ids=["M003", "M001"],
+    )
+
+    assert list(result) == ["M003", "M001"]
+    assert result["M001"]["HV"]["MEAN"] == pytest.approx(2.10)
+    assert result["M001"]["HV"]["DIFFERENCE"] == pytest.approx(0.20)
+    assert result["M001"]["LV"]["MEAN"] == pytest.approx(2.00)
+    assert result["M001"]["LV"]["DIFFERENCE"] == pytest.approx(0.20)
+
+
+def test_check_asic_mf_edge_spec():
+    result = check_asic_mf_edge_spec(
+        make_test_data(),
+        module_ids=["M001", "M002"],
+        hv_mean_min=2.00,
+        hv_mean_max=2.30,
+        lv_mean_min=1.90,
+        lv_mean_max=2.10,
+        hv_max_abs_difference=0.25,
+        lv_max_abs_difference=0.25,
+    )
+
+    assert result["M001"]["PASS"] is True
+    assert result["M002"]["PASS"] is False
+    assert result["M002"]["HV"]["DIFFERENCE_PASS"] is False
+
+
+def test_classify_module_loading_status():
+    result = classify_module_loading_status(
+        make_test_data(),
+        module_ids=["M001", "M002", "M003"],
+    )
+
+    assert result["M001"]["STATUS"] == "GOOD_FOR_LOADING"
+    assert result["M001"]["PASS"] is True
+    assert result["M002"]["STATUS"] == "NOT_GOOD_FOR_LOADING"
+    assert result["M002"]["CHECKS"]["FLEX_OVERHANG"]["PASS"] is False
+    assert result["M003"]["STATUS"] == "NOT_GOOD_FOR_LOADING"
+    assert result["M003"]["CHECKS"]["HV_ROTATION"]["PASS"] is False
