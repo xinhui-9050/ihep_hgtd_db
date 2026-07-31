@@ -1,5 +1,8 @@
 # DB_demo
 
+Before modifying the project, read [AGENTS.md](AGENTS.md) for the shared data,
+UI, analysis, tool-interface, and testing rules.
+
 ## Getting started
 
 ```bash
