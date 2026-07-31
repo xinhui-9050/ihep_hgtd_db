@@ -1,0 +1,267 @@
+from pathlib import Path
+
+import pandas as pd
+import streamlit as st
+
+from metrology.analysis import (
+    calculate_asic_mf_edge_metrics,
+    calculate_dimension_statistics,
+    classify_module_loading_status,
+)
+from metrology.data import load_data
+from metrology.plots import (
+    plot_asic_mf_edge_metrics,
+    plot_dimension_histograms,
+    plot_module_dimensions,
+)
+from metrology.query import search_modules
+
+
+DATA_PATH = Path(__file__).parent / "data" / "data.csv"
+
+
+st.set_page_config(
+    page_title="HGTD Metrology",
+    page_icon="📐",
+    layout="wide",
+)
+
+
+@st.cache_data(show_spinner=False)
+def load_cached_data(
+    csv_path: str,
+    modified_time: float,
+) -> pd.DataFrame:
+    return load_data(csv_path)
+
+
+def build_asic_metrics_table(
+    metrics: dict[str, dict[str, object]],
+) -> pd.DataFrame:
+    rows = []
+
+    for serial_number, module_metrics in metrics.items():
+        rows.append(
+            {
+                "SERIAL_NUMBER": serial_number,
+                "BATCH": module_metrics["BATCH"],
+                "HV_OUTER": module_metrics["HV"]["OUTER"],
+                "HV_CENTER": module_metrics["HV"]["CENTER"],
+                "HV_MEAN": module_metrics["HV"]["MEAN"],
+                "HV_DIFFERENCE": module_metrics["HV"]["DIFFERENCE"],
+                "LV_OUTER": module_metrics["LV"]["OUTER"],
+                "LV_CENTER": module_metrics["LV"]["CENTER"],
+                "LV_MEAN": module_metrics["LV"]["MEAN"],
+                "LV_DIFFERENCE": module_metrics["LV"]["DIFFERENCE"],
+            }
+        )
+
+    return pd.DataFrame(rows)
+
+
+try:
+    df = load_cached_data(
+        str(DATA_PATH),
+        DATA_PATH.stat().st_mtime,
+    )
+except (FileNotFoundError, ValueError) as error:
+    st.error(str(error))
+    st.stop()
+
+
+st.title("HGTD Metrology Dashboard")
+st.caption(
+    "Select modules to inspect measurements, statistics, "
+    "loading status, and distributions."
+)
+
+selected_serial_numbers = st.multiselect(
+    "Select module serial numbers",
+    options=df["SERIAL_NUMBER"].tolist(),
+    placeholder="Choose one or more modules",
+)
+
+if not selected_serial_numbers:
+    st.info("Select at least one module to begin.")
+    st.stop()
+
+
+try:
+    modules = search_modules(
+        df,
+        module_ids=selected_serial_numbers,
+    )
+    asic_metrics = calculate_asic_mf_edge_metrics(modules)
+    measurements = modules.merge(
+        build_asic_metrics_table(asic_metrics),
+        on=["SERIAL_NUMBER", "BATCH"],
+        how="left",
+        sort=False,
+    )
+    statistics = calculate_dimension_statistics(modules)
+    loading_status = classify_module_loading_status(modules)
+except ValueError as error:
+    st.error(str(error))
+    st.stop()
+
+
+measurements_tab, status_tab, plots_tab = st.tabs(
+    [
+        "Measurements & Statistics",
+        "Loading Status",
+        "Plots",
+    ]
+)
+
+
+with measurements_tab:
+    st.subheader("Measurements")
+    st.dataframe(
+        measurements,
+        hide_index=True,
+        use_container_width=True,
+    )
+
+    st.subheader("Statistics")
+    st.metric("Selected modules", statistics["MODULE_COUNT"])
+
+    statistic_groups = {
+        name: values
+        for name, values in statistics.items()
+        if isinstance(values, dict)
+    }
+    statistics_table = pd.DataFrame(statistic_groups).transpose()
+
+    st.dataframe(
+        statistics_table,
+        use_container_width=True,
+    )
+
+
+with status_tab:
+    good_count = sum(
+        result["STATUS"] == "GOOD_FOR_LOADING"
+        for result in loading_status.values()
+    )
+    not_good_count = sum(
+        result["STATUS"] == "NOT_GOOD_FOR_LOADING"
+        for result in loading_status.values()
+    )
+    unknown_count = sum(
+        result["STATUS"] == "UNKNOWN"
+        for result in loading_status.values()
+    )
+
+    good_column, not_good_column, unknown_column = st.columns(3)
+    good_column.metric("Good for loading", good_count)
+    not_good_column.metric("Not good for loading", not_good_count)
+    unknown_column.metric("Unknown", unknown_count)
+
+    status_groups = {
+        "GOOD_FOR_LOADING": [
+            serial_number
+            for serial_number, result in loading_status.items()
+            if result["STATUS"] == "GOOD_FOR_LOADING"
+        ],
+        "NOT_GOOD_FOR_LOADING": [
+            serial_number
+            for serial_number, result in loading_status.items()
+            if result["STATUS"] == "NOT_GOOD_FOR_LOADING"
+        ],
+        "UNKNOWN": [
+            serial_number
+            for serial_number, result in loading_status.items()
+            if result["STATUS"] == "UNKNOWN"
+        ],
+    }
+
+    good_list_column, not_good_list_column, unknown_list_column = st.columns(3)
+    status_columns = [
+        (
+            good_list_column,
+            "Good for loading",
+            status_groups["GOOD_FOR_LOADING"],
+        ),
+        (
+            not_good_list_column,
+            "Not good for loading",
+            status_groups["NOT_GOOD_FOR_LOADING"],
+        ),
+        (
+            unknown_list_column,
+            "Unknown",
+            status_groups["UNKNOWN"],
+        ),
+    ]
+
+    for column, title, serial_numbers in status_columns:
+        with column:
+            st.markdown(f"#### {title}")
+
+            if not serial_numbers:
+                st.caption("No modules")
+
+            for serial_number in serial_numbers:
+                if st.button(
+                    serial_number,
+                    key=f"status_{serial_number}",
+                    use_container_width=True,
+                ):
+                    st.session_state["selected_status_sn"] = serial_number
+
+    selected_status_sn = st.session_state.get("selected_status_sn")
+
+    if selected_status_sn not in loading_status:
+        selected_status_sn = None
+        st.session_state.pop("selected_status_sn", None)
+
+    if selected_status_sn is None:
+        st.info("Select a serial number to inspect its checks.")
+    else:
+        selected_status = loading_status[selected_status_sn]
+        st.subheader(f"{selected_status_sn} checks")
+        st.caption(selected_status["STATUS"])
+        st.dataframe(
+            pd.DataFrame(selected_status["CHECKS"]).transpose(),
+            use_container_width=True,
+        )
+
+
+with plots_tab:
+    dimensions_tab, histograms_tab, asic_tab = st.tabs(
+        [
+            "Module Dimensions",
+            "Histograms",
+            "ASIC MF Edge",
+        ]
+    )
+
+    with dimensions_tab:
+        dimension_figure = plot_module_dimensions(modules)
+        st.pyplot(
+            dimension_figure,
+            clear_figure=True,
+        )
+
+    with histograms_tab:
+        bins = st.slider(
+            "Histogram bins",
+            min_value=5,
+            max_value=50,
+            value=20,
+        )
+        histogram_figure = plot_dimension_histograms(
+            modules,
+            bins=bins,
+        )
+        st.pyplot(
+            histogram_figure,
+            clear_figure=True,
+        )
+
+    with asic_tab:
+        asic_figure = plot_asic_mf_edge_metrics(modules)
+        st.pyplot(
+            asic_figure,
+            clear_figure=True,
+        )
