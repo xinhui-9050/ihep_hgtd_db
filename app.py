@@ -14,7 +14,10 @@ from metrology.plots import (
     plot_dimension_histograms,
     plot_module_dimensions,
 )
-from metrology.query import search_modules
+from metrology.query import (
+    search_modules,
+    sort_modules_by_serial_number,
+)
 
 
 DATA_PATH = Path(__file__).parent / "data" / "data.csv"
@@ -75,9 +78,16 @@ st.caption(
     "loading status, and distributions."
 )
 
+sorted_modules = sort_modules_by_serial_number(df)
+serial_number_options = (
+    sorted_modules["SERIAL_NUMBER"]
+    .astype(str)
+    .drop_duplicates()
+    .tolist()
+)
 selected_serial_numbers = st.multiselect(
     "Select module serial numbers",
-    options=df["SERIAL_NUMBER"].tolist(),
+    options=serial_number_options,
     placeholder="Choose one or more modules",
 )
 

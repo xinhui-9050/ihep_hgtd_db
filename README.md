@@ -22,3 +22,38 @@ python demo.py \
 ```bash
 streamlit run app.py
 ```
+
+The SN selector is sorted by the numeric suffix of `SERIAL_NUMBER`, then by
+`BATCH`. The dropdown displays only the serial number and supports its built-in
+typing and search behavior.
+
+## Tool interface
+
+```python
+from metrology.data import load_data
+from metrology.tools import execute_tool, get_tool_definitions
+
+df = load_data("data/data.csv")
+
+result = execute_tool(
+    df,
+    "get_statistics",
+    {
+        "module_ids": ["20WMOHP1000020", "20WMOHP1000021"],
+        "statistics_type": "dimension_summary",
+    },
+)
+
+print(result.data)
+```
+
+Available tools:
+
+- `get_module_data`
+- `get_statistics`
+- `create_plot`
+
+`get_tool_definitions()` returns their names, descriptions, and input schemas.
+`execute_tool()` validates the arguments and calls the existing deterministic
+analysis functions. Plot results keep the Matplotlib figure in
+`result.figure`; `result.to_llm_payload()` contains only serializable data.

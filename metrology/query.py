@@ -1,6 +1,47 @@
 import pandas as pd
 
 
+def sort_modules_by_serial_number(df: pd.DataFrame) -> pd.DataFrame:
+    result = df.copy()
+    serial_numbers = result["SERIAL_NUMBER"].astype("string")
+    serial_number_suffixes = serial_numbers.str.extract(
+        r"(\d+)$",
+        expand=False,
+    )
+    batch_numbers = pd.to_numeric(result["BATCH"], errors="coerce")
+
+    return (
+        result.assign(
+            _SERIAL_NUMBER_SUFFIX=pd.to_numeric(
+                serial_number_suffixes,
+                errors="coerce",
+            ),
+            _BATCH_NUMBER=batch_numbers,
+            _BATCH_TEXT=result["BATCH"].astype("string"),
+            _SERIAL_NUMBER_TEXT=serial_numbers,
+        )
+        .sort_values(
+            [
+                "_SERIAL_NUMBER_SUFFIX",
+                "_BATCH_NUMBER",
+                "_BATCH_TEXT",
+                "_SERIAL_NUMBER_TEXT",
+            ],
+            kind="stable",
+            na_position="last",
+        )
+        .drop(
+            columns=[
+                "_SERIAL_NUMBER_SUFFIX",
+                "_BATCH_NUMBER",
+                "_BATCH_TEXT",
+                "_SERIAL_NUMBER_TEXT",
+            ]
+        )
+        .reset_index(drop=True)
+    )
+
+
 def search_modules(df: pd.DataFrame,
                    module_ids: list[str] | None = None,
                    batch: str | None = None,

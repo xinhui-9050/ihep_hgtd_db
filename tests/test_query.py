@@ -1,7 +1,11 @@
 import pandas as pd
 import pytest
 
-from metrology.query import get_module_data, search_modules
+from metrology.query import (
+    get_module_data,
+    search_modules,
+    sort_modules_by_serial_number,
+)
 
 
 def make_test_data() -> pd.DataFrame:
@@ -46,3 +50,21 @@ def test_search_modules_preserves_requested_order():
     )
 
     assert result["SERIAL_NUMBER"].tolist() == ["M003", "M001"]
+
+
+def test_sort_modules_uses_numeric_sn_suffix_then_batch():
+    df = pd.DataFrame(
+        {
+            "SERIAL_NUMBER": ["A010", "B002", "A002", "A001"],
+            "BATCH": ["1", "2", "1", "9"],
+        }
+    )
+
+    result = sort_modules_by_serial_number(df)
+
+    assert result["SERIAL_NUMBER"].tolist() == [
+        "A001",
+        "A002",
+        "B002",
+        "A010",
+    ]
