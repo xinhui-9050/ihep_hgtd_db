@@ -15,6 +15,8 @@ LLM integration.
 - `metrology/plots.py`: Matplotlib figure creation.
 - `metrology/schemas.py`: Pydantic input models for tool calls.
 - `metrology/tools.py`: tool registry, validation, and dispatch.
+- `metrology/fixed_requests.py`: fixed request-to-tool mapping without an LLM.
+- `metrology/presentation.py`: deterministic readable-text formatting.
 - `demo.py`: root command-line entry point.
 - `app.py`: thin Streamlit frontend.
 - `tests/`: automated tests corresponding to the modules above.
@@ -23,6 +25,11 @@ LLM integration.
 Do not move business calculations into `app.py`, `demo.py`, or an LLM prompt.
 Those layers may select inputs and display outputs, but must call the functions
 under `metrology/` for actual work.
+
+The pre-LLM frontend supports only the fixed requests declared in
+`metrology/fixed_requests.py`. Keep their mapping deterministic and render the
+result through `metrology/presentation.py`. Do not add free-form parsing or
+hidden calculations to the frontend.
 
 ## SN Selection and Ordering
 

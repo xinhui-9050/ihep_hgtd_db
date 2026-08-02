@@ -30,6 +30,15 @@ The SN selector is sorted by the numeric suffix of `SERIAL_NUMBER`, then by
 `BATCH`. The dropdown displays only the serial number and supports its built-in
 typing and search behavior.
 
+After selecting modules, the `Readable Request` tab supports two deterministic
+requests without an LLM:
+
+- `查看所选模块数据`
+- `查看所选模块长宽统计`
+
+The selected sentence is converted to an existing tool call, and the
+structured result is rendered as readable Chinese text in the frontend.
+
 ## Tool interface
 
 ```python

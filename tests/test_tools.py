@@ -1,3 +1,5 @@
+import json
+
 import matplotlib
 import pandas as pd
 import pytest
@@ -5,7 +7,10 @@ from pydantic import ValidationError
 
 matplotlib.use("Agg")
 
-from metrology.tools import execute_tool, get_tool_definitions
+from metrology.tools import (
+    execute_tool,
+    get_tool_definitions,
+)
 
 
 @pytest.fixture
@@ -119,3 +124,25 @@ def test_tool_definitions_include_input_schemas():
         "create_plot",
     ]
     assert all("input_schema" in definition for definition in definitions)
+
+
+def test_tool_result_payload_is_json_serializable(sample_df):
+    result = execute_tool(
+        sample_df,
+        "get_statistics",
+        {"module_ids": ["M001", "M002"]},
+    )
+
+    json.dumps(result.to_llm_payload(), allow_nan=False)
+
+
+def test_extra_arguments_are_rejected(sample_df):
+    with pytest.raises(ValidationError):
+        execute_tool(
+            sample_df,
+            "get_module_data",
+            {
+                "module_ids": ["M001"],
+                "unexpected": True,
+            },
+        )

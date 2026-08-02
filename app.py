@@ -9,11 +9,13 @@ from metrology.analysis import (
     classify_module_loading_status,
 )
 from metrology.data import load_data
+from metrology.fixed_requests import FIXED_REQUESTS, run_fixed_request
 from metrology.plots import (
     plot_asic_mf_edge_metrics,
     plot_dimension_histograms,
     plot_module_dimensions,
 )
+from metrology.presentation import format_tool_result
 from metrology.query import (
     search_modules,
     sort_modules_by_serial_number,
@@ -115,13 +117,37 @@ except ValueError as error:
     st.stop()
 
 
-measurements_tab, status_tab, plots_tab = st.tabs(
+request_tab, measurements_tab, status_tab, plots_tab = st.tabs(
     [
+        "Readable Request",
         "Measurements & Statistics",
         "Loading Status",
         "Plots",
     ]
 )
+
+
+with request_tab:
+    st.subheader("Fixed Requests")
+    selected_request = st.selectbox(
+        "Choose a request",
+        options=FIXED_REQUESTS,
+        index=None,
+        placeholder="Choose one supported request",
+    )
+
+    if selected_request is None:
+        st.info("Choose a request to generate a readable result.")
+    else:
+        try:
+            request_result = run_fixed_request(
+                df,
+                selected_request,
+                selected_serial_numbers,
+            )
+            st.markdown(format_tool_result(request_result))
+        except ValueError as error:
+            st.error(str(error))
 
 
 with measurements_tab:
