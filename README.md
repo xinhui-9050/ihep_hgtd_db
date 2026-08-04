@@ -19,7 +19,7 @@ Natural-language request
 The model does not calculate measurements, statistics, plots, or loading
 status. It is only an intent and argument adapter.
 
-## Python setup
+## Python setup on macOS or Linux
 
 ```bash
 python3 -m venv .venv
@@ -69,6 +69,71 @@ The default LLM settings are:
 
 These variables are optional. The Ollama model files are stored outside this
 repository and are not transferred by Git.
+
+## Windows setup
+
+Ollama runs as a native Windows application and serves the same local API at
+`http://localhost:11434`. Use Windows 10 22H2 or newer, install
+[Ollama for Windows](https://ollama.com/download/windows), and start it from the
+Start menu. The Ollama tray application runs in the background and makes the
+`ollama` command available in PowerShell. See the
+[official Windows documentation](https://docs.ollama.com/windows) for current
+GPU-driver and installation requirements.
+
+Open PowerShell in the cloned repository and create the Python environment:
+
+```powershell
+py -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install -r requirements.txt
+```
+
+If PowerShell blocks the activation script, allow it only for the current
+PowerShell process and retry activation:
+
+```powershell
+Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
+.\.venv\Scripts\Activate.ps1
+```
+
+Download and verify the local model:
+
+```powershell
+ollama pull qwen3:4b-instruct
+ollama list
+curl.exe --noproxy "*" http://127.0.0.1:11434/api/version
+```
+
+Use `curl.exe`, not the PowerShell `curl` alias, when testing proxy bypass. The
+Python application itself uses `trust_env=False`, so requests from this project
+to Ollama do not enter a Windows HTTP proxy, Privoxy, or an SSH SOCKS tunnel.
+
+Run the deterministic tests:
+
+```powershell
+python -m pytest -q
+```
+
+Optionally verify all six natural-language tool mappings against the real
+local model:
+
+```powershell
+$env:RUN_OLLAMA_INTEGRATION = "1"
+python -m pytest -q tests/test_llm_integration.py
+Remove-Item Env:RUN_OLLAMA_INTEGRATION
+```
+
+Start the frontend:
+
+```powershell
+streamlit run app.py
+```
+
+By default, Windows keeps downloaded models under the user's `.ollama`
+directory. If the system drive has insufficient space, set the user
+environment variable `OLLAMA_MODELS` to another directory, quit the Ollama
+tray application, and start it again. Do not place the model directory inside
+this Git repository.
 
 ## Streamlit frontend
 
@@ -166,4 +231,5 @@ After cloning the repository:
 7. Start the frontend with `streamlit run app.py`.
 
 No model weight, virtual environment, or API key needs to be copied from the
-original machine.
+original machine. On Windows, use `.\.venv\Scripts\Activate.ps1` instead of
+`source .venv/bin/activate`.
