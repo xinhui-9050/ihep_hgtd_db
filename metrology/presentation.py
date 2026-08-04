@@ -67,6 +67,43 @@ def _format_dimension_statistics(data: dict[str, Any]) -> str:
     )
 
 
+def _format_asic_statistics(data: dict[str, Any]) -> str:
+    lines = [f"共计算 **{len(data['module_ids'])}** 个模块的 ASIC MF Edge 指标。"]
+
+    for serial_number in data["module_ids"]:
+        metrics = data["statistics"][serial_number]
+        lines.extend(
+            [
+                "",
+                f"**{serial_number}**（Batch {metrics['BATCH']}）",
+                (
+                    "- HV：平均值 "
+                    f"{_format_number(metrics['HV']['MEAN'], ' mm')}，"
+                    "差值 "
+                    f"{_format_number(metrics['HV']['DIFFERENCE'], ' mm')}"
+                ),
+                (
+                    "- LV：平均值 "
+                    f"{_format_number(metrics['LV']['MEAN'], ' mm')}，"
+                    "差值 "
+                    f"{_format_number(metrics['LV']['DIFFERENCE'], ' mm')}"
+                ),
+            ]
+        )
+
+    return "\n".join(lines)
+
+
+def _format_plot_result(data: dict[str, Any]) -> str:
+    plot_names = {
+        "module_dimensions": "模块长宽分布图",
+        "dimension_histograms": "模块长宽直方图",
+        "asic_mf_edge": "ASIC MF Edge 分布图",
+    }
+    plot_name = plot_names[data["plot_type"]]
+    return f"已为 **{data['module_count']}** 个模块生成{plot_name}。"
+
+
 def format_tool_result(result: ToolResult) -> str:
     if result.tool_name == "get_module_data":
         return _format_module_data(result.data)
@@ -76,5 +113,14 @@ def format_tool_result(result: ToolResult) -> str:
         and result.data["statistics_type"] == "dimension_summary"
     ):
         return _format_dimension_statistics(result.data)
+
+    if (
+        result.tool_name == "get_statistics"
+        and result.data["statistics_type"] == "asic_mf_edge_metrics"
+    ):
+        return _format_asic_statistics(result.data)
+
+    if result.tool_name == "create_plot":
+        return _format_plot_result(result.data)
 
     raise ValueError(f"暂不支持格式化工具结果: {result.tool_name}")

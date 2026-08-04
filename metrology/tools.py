@@ -154,7 +154,9 @@ TOOL_REGISTRY = {
         name="create_plot",
         description=(
             "Create a module dimension plot, dimension histogram, or ASIC MF "
-            "Edge plot for selected modules."
+            "Edge plot for selected modules. Use dimension_histograms only "
+            "when the user explicitly asks for a histogram or 直方图; use "
+            "module_dimensions for per-module length-width values or 长宽分布."
         ),
         arguments_model=CreatePlotArguments,
         handler=_create_plot,

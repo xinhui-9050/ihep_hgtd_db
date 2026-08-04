@@ -9,7 +9,7 @@ from metrology.analysis import (
     classify_module_loading_status,
 )
 from metrology.data import load_data
-from metrology.fixed_requests import FIXED_REQUESTS, run_fixed_request
+from metrology.llm import LLMRequestError, run_natural_language_request
 from metrology.plots import (
     plot_asic_mf_edge_metrics,
     plot_dimension_histograms,
@@ -119,7 +119,7 @@ except ValueError as error:
 
 request_tab, measurements_tab, status_tab, plots_tab = st.tabs(
     [
-        "Readable Request",
+        "Natural Language Request",
         "Measurements & Statistics",
         "Loading Status",
         "Plots",
@@ -128,25 +128,44 @@ request_tab, measurements_tab, status_tab, plots_tab = st.tabs(
 
 
 with request_tab:
-    st.subheader("Fixed Requests")
-    selected_request = st.selectbox(
-        "Choose a request",
-        options=FIXED_REQUESTS,
-        index=None,
-        placeholder="Choose one supported request",
+    st.subheader("Ask about the selected modules")
+    st.caption(
+        "Examples: 查看所选模块数据；计算所选模块的长宽统计；"
+        "画出所选模块的 ASIC MF Edge 分布。"
     )
 
-    if selected_request is None:
-        st.info("Choose a request to generate a readable result.")
-    else:
+    with st.form("natural_language_request"):
+        request_text = st.text_input(
+            "Request",
+            placeholder="Describe one data, statistics, or plot request",
+        )
+        request_submitted = st.form_submit_button("Run request")
+
+    if request_submitted:
         try:
-            request_result = run_fixed_request(
-                df,
-                selected_request,
-                selected_serial_numbers,
-            )
-            st.markdown(format_tool_result(request_result))
-        except ValueError as error:
+            with st.spinner("Selecting and running a tool..."):
+                execution = run_natural_language_request(
+                    df,
+                    request_text,
+                    selected_serial_numbers,
+                )
+
+            st.markdown(format_tool_result(execution.tool_result))
+
+            if execution.tool_result.figure is not None:
+                st.pyplot(
+                    execution.tool_result.figure,
+                    clear_figure=True,
+                )
+
+            with st.expander("Tool call"):
+                st.json(
+                    {
+                        "name": execution.tool_call.name,
+                        "arguments": execution.tool_call.arguments,
+                    }
+                )
+        except (LLMRequestError, ValueError) as error:
             st.error(str(error))
 
 
@@ -155,7 +174,7 @@ with measurements_tab:
     st.dataframe(
         measurements,
         hide_index=True,
-        use_container_width=True,
+        width="stretch",
     )
 
     st.subheader("Statistics")
@@ -170,7 +189,7 @@ with measurements_tab:
 
     st.dataframe(
         statistics_table,
-        use_container_width=True,
+        width="stretch",
     )
 
 
@@ -241,7 +260,7 @@ with status_tab:
                 if st.button(
                     serial_number,
                     key=f"status_{serial_number}",
-                    use_container_width=True,
+                    width="stretch",
                 ):
                     st.session_state["selected_status_sn"] = serial_number
 
@@ -259,7 +278,7 @@ with status_tab:
         st.caption(selected_status["STATUS"])
         st.dataframe(
             pd.DataFrame(selected_status["CHECKS"]).transpose(),
-            use_container_width=True,
+            width="stretch",
         )
 
 

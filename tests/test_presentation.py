@@ -58,3 +58,47 @@ def test_format_dimension_statistics():
     assert "共统计 **2** 个模块" in text
     assert "**22.3200 mm**" in text
     assert "**40.4200 mm**" in text
+
+
+def test_format_asic_statistics():
+    result = ToolResult(
+        tool_name="get_statistics",
+        data={
+            "module_ids": ["M001"],
+            "statistics_type": "asic_mf_edge_metrics",
+            "statistics": {
+                "M001": {
+                    "BATCH": "1",
+                    "HV": {
+                        "MEAN": 2.1,
+                        "DIFFERENCE": 0.2,
+                    },
+                    "LV": {
+                        "MEAN": None,
+                        "DIFFERENCE": None,
+                    },
+                }
+            },
+        },
+    )
+
+    text = format_tool_result(result)
+
+    assert "共计算 **1** 个模块" in text
+    assert "平均值 2.1000 mm" in text
+    assert "LV：平均值 缺失" in text
+
+
+def test_format_plot_result():
+    result = ToolResult(
+        tool_name="create_plot",
+        data={
+            "plot_type": "asic_mf_edge",
+            "module_count": 2,
+            "module_ids": ["M001", "M002"],
+        },
+    )
+
+    text = format_tool_result(result)
+
+    assert text == "已为 **2** 个模块生成ASIC MF Edge 分布图。"

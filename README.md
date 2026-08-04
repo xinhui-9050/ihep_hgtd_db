@@ -1,9 +1,25 @@
 # DB_demo
 
-Before modifying the project, read [AGENTS.md](AGENTS.md) for the shared data,
-UI, analysis, tool-interface, and testing rules.
+HGTD module metrology demo with a deterministic pandas backend, Pydantic tool
+interfaces, a local Qwen model served by Ollama, and a Streamlit frontend.
 
-## Getting started
+Before modifying the project, read [AGENTS.md](AGENTS.md) for the shared data,
+UI, analysis, LLM, tool-interface, and testing rules.
+
+## Architecture
+
+```text
+Natural-language request
+  -> Qwen3-4B-Instruct selects one tool and extracts arguments
+  -> Pydantic validates the arguments
+  -> execute_tool() dispatches deterministic pandas code
+  -> presentation.py formats text or Streamlit displays a Figure
+```
+
+The model does not calculate measurements, statistics, plots, or loading
+status. It is only an intent and argument adapter.
+
+## Python setup
 
 ```bash
 python3 -m venv .venv
@@ -12,7 +28,76 @@ python -m pip install -r requirements.txt
 python -m pytest -q
 ```
 
+## Local model setup
+
+Install Ollama for the operating system, start the Ollama service, and pull the
+non-thinking 4B model:
+
+```bash
+ollama pull qwen3:4b-instruct
+ollama list
+```
+
+Verify the local API:
+
+```bash
+curl --noproxy '*' http://127.0.0.1:11434/api/version
+```
+
+Test the model:
+
+```bash
+curl --noproxy '*' \
+  http://127.0.0.1:11434/api/chat \
+  -H "Content-Type: application/json" \
+  -d '{"model":"qwen3:4b-instruct","messages":[{"role":"user","content":"只回复HTTP正常"}],"stream":false,"options":{"num_ctx":4096,"num_predict":64}}'
+```
+
+The project creates an explicit Ollama client with `trust_env=False`, so local
+model requests do not use `ALL_PROXY`, Privoxy, or an SSH SOCKS proxy. External
+proxy configuration is otherwise unchanged.
+
+The default LLM settings are:
+
+| Environment variable | Default |
+| --- | --- |
+| `OLLAMA_HOST` | `http://127.0.0.1:11434` |
+| `OLLAMA_MODEL` | `qwen3:4b-instruct` |
+| `OLLAMA_NUM_CTX` | `4096` |
+| `OLLAMA_NUM_PREDICT` | `256` |
+| `OLLAMA_KEEP_ALIVE` | `5m` |
+
+These variables are optional. The Ollama model files are stored outside this
+repository and are not transferred by Git.
+
+## Streamlit frontend
+
+```bash
+source .venv/bin/activate
+streamlit run app.py
+```
+
+Select one or more module serial numbers, then use the `Natural Language
+Request` tab. Example requests:
+
+- `查看所选模块数据`
+- `计算所选模块的长宽统计`
+- `计算所选模块的 ASIC MF Edge 指标`
+- `画出所选模块的长宽分布`
+- `画出所选模块的长宽直方图`
+- `画出所选模块的 ASIC MF Edge 分布`
+
+The selected SN list is an allowlist. The model cannot introduce another
+module ID. One request may call exactly one tool; split data-and-plot or other
+multi-action requests into separate submissions.
+
+The SN selector remains sorted by the numeric suffix of `SERIAL_NUMBER`, then
+by `BATCH`. The dropdown displays only the serial number and supports its
+built-in typing and search behavior.
+
 ## Command-line demo
+
+The deterministic CLI does not require Ollama:
 
 ```bash
 python demo.py \
@@ -20,24 +105,7 @@ python demo.py \
   --actions data statistics loading-status
 ```
 
-## Streamlit frontend
-
-```bash
-streamlit run app.py
-```
-
-The SN selector is sorted by the numeric suffix of `SERIAL_NUMBER`, then by
-`BATCH`. The dropdown displays only the serial number and supports its built-in
-typing and search behavior.
-
-After selecting modules, the `Readable Request` tab supports two deterministic
-requests without an LLM:
-
-- `查看所选模块数据`
-- `查看所选模块长宽统计`
-
-The selected sentence is converted to an existing tool call, and the
-structured result is rendered as readable Chinese text in the frontend.
+It executes only the explicitly requested actions.
 
 ## Tool interface
 
@@ -65,7 +133,37 @@ Available tools:
 - `get_statistics`
 - `create_plot`
 
-`get_tool_definitions()` returns their names, descriptions, and input schemas.
-`execute_tool()` validates the arguments and calls the existing deterministic
-analysis functions. Plot results keep the Matplotlib figure in
-`result.figure`; `result.to_llm_payload()` contains only serializable data.
+`get_tool_definitions()` returns their names, descriptions, and Pydantic input
+schemas. `metrology.llm.get_ollama_tool_definitions()` converts the same schemas
+to Ollama's function-tool format; there is no duplicated prompt schema.
+
+## Tests
+
+Run the deterministic suite:
+
+```bash
+python -m pytest -q
+```
+
+The LLM unit tests use fake Ollama responses. To run the optional test against
+the real local Qwen model:
+
+```bash
+RUN_OLLAMA_INTEGRATION=1 \
+  python -m pytest -q tests/test_llm_integration.py
+```
+
+## Moving to another machine
+
+After cloning the repository:
+
+1. Create and activate `.venv`.
+2. Install `requirements.txt`.
+3. Install and start Ollama separately.
+4. Run `ollama pull qwen3:4b-instruct`.
+5. Run `python -m pytest -q`.
+6. Optionally run the real-model integration test.
+7. Start the frontend with `streamlit run app.py`.
+
+No model weight, virtual environment, or API key needs to be copied from the
+original machine.

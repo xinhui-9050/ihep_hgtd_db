@@ -6,7 +6,12 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 class ModuleSelectionArguments(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    module_ids: list[str] = Field(min_length=1)
+    module_ids: list[str] = Field(
+        min_length=1,
+        description=(
+            "Complete module serial numbers, preserving the requested order."
+        ),
+    )
 
     @field_validator("module_ids")
     @classmethod
@@ -30,7 +35,13 @@ class GetStatisticsArguments(ModuleSelectionArguments):
     statistics_type: Literal[
         "dimension_summary",
         "asic_mf_edge_metrics",
-    ] = "dimension_summary"
+    ] = Field(
+        default="dimension_summary",
+        description=(
+            "dimension_summary returns length and width statistics; "
+            "asic_mf_edge_metrics returns HV and LV edge metrics."
+        ),
+    )
 
 
 class CreatePlotArguments(ModuleSelectionArguments):
@@ -38,5 +49,16 @@ class CreatePlotArguments(ModuleSelectionArguments):
         "module_dimensions",
         "dimension_histograms",
         "asic_mf_edge",
-    ]
-    bins: int = Field(default=20, ge=1, le=100)
+    ] = Field(
+        description=(
+            "module_dimensions plots each module's length and width; "
+            "dimension_histograms plots length and width histograms; "
+            "asic_mf_edge plots ASIC MF Edge values and derived metrics."
+        )
+    )
+    bins: int = Field(
+        default=20,
+        ge=1,
+        le=100,
+        description="Histogram bin count; used only for dimension_histograms.",
+    )

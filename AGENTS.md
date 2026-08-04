@@ -15,6 +15,7 @@ LLM integration.
 - `metrology/plots.py`: Matplotlib figure creation.
 - `metrology/schemas.py`: Pydantic input models for tool calls.
 - `metrology/tools.py`: tool registry, validation, and dispatch.
+- `metrology/llm.py`: Ollama configuration, tool selection, and guarded dispatch.
 - `metrology/fixed_requests.py`: fixed request-to-tool mapping without an LLM.
 - `metrology/presentation.py`: deterministic readable-text formatting.
 - `demo.py`: root command-line entry point.
@@ -26,10 +27,11 @@ Do not move business calculations into `app.py`, `demo.py`, or an LLM prompt.
 Those layers may select inputs and display outputs, but must call the functions
 under `metrology/` for actual work.
 
-The pre-LLM frontend supports only the fixed requests declared in
-`metrology/fixed_requests.py`. Keep their mapping deterministic and render the
-result through `metrology/presentation.py`. Do not add free-form parsing or
-hidden calculations to the frontend.
+The frontend natural-language request path must call `metrology/llm.py`, then
+render the deterministic tool result through `metrology/presentation.py`.
+`metrology/fixed_requests.py` remains the deterministic no-LLM fallback and
+must not be turned into a second natural-language parser. Do not add free-form
+parsing or hidden calculations directly to the frontend.
 
 ## SN Selection and Ordering
 
@@ -108,6 +110,41 @@ Keep tool results split as follows:
 An LLM may interpret intent, choose a tool, extract arguments, and explain a
 result. It must not calculate measurements, statistics, or loading status.
 
+## Local LLM Interface
+
+The current local inference configuration is:
+
+- Ollama at `http://127.0.0.1:11434`.
+- `qwen3:4b-instruct`, not the thinking-only `qwen3:4b` tag.
+- Context length `4096` and maximum output `256` by default.
+- Non-streaming responses and a five-minute keep-alive by default.
+- An explicit Ollama `Client` with `trust_env=False` so localhost requests do
+  not enter the user's external proxy chain.
+
+Keep the model name, host, context length, output length, and keep-alive
+configurable through the environment variables documented in `README.md`.
+Do not add API keys for the local server or expose Ollama on `0.0.0.0`.
+
+`get_ollama_tool_definitions()` must convert the existing Pydantic-generated
+tool schemas. Do not manually maintain a second schema in a prompt.
+
+The selected SN list is an allowlist for model-generated `module_ids`. Reject
+unknown tools, invalid arguments, unselected module IDs, missing tool calls,
+and multiple tool calls. The first version accepts exactly one tool call per
+request. Ask the user to split a multi-action request instead of silently
+executing part of it.
+
+Preserve the agreed Chinese plot semantics: `长宽分布` or `每个模块的长宽`
+selects `module_dimensions`; only an explicit `直方图` or `histogram` selects
+`dimension_histograms`.
+
+The model is called only to select the tool and extract arguments. Do not send
+the numerical tool result back to the model in the current version. Use
+`presentation.py` for deterministic readable output and display plot figures
+directly.
+
+Ollama model files live outside the repository and must never be committed.
+
 ## Command-Line Behavior
 
 Keep the directly runnable root entry point:
@@ -142,6 +179,15 @@ python -m pip install -r requirements.txt
 python -m pytest -q
 ```
 
+Ordinary tests must mock the Ollama response and must not depend on a running
+model. The opt-in real-model integration test is:
+
+```bash
+RUN_OLLAMA_INTEGRATION=1 python -m pytest -q tests/test_llm_integration.py
+```
+
+Run it only when Ollama is available locally with `qwen3:4b-instruct` pulled.
+
 For every behavior change:
 
 - Add or update a focused automated test.
@@ -149,4 +195,6 @@ For every behavior change:
 - Run the affected test file first, then the complete suite.
 - For Streamlit changes, verify that the app starts and the relevant widgets
   render without exceptions.
+- For LLM changes, separately report deterministic unit-test results and any
+  opt-in real-model integration result.
 - Report only tests actually executed; do not claim success for skipped tests.
