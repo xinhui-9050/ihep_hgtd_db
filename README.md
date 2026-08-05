@@ -13,6 +13,7 @@ Natural-language request
   -> Qwen3-4B-Instruct selects one tool and extracts arguments
   -> Pydantic validates the arguments
   -> execute_tool() dispatches deterministic pandas code
+  -> select_modules updates the Streamlit SN multiselect when requested
   -> presentation.py formats text or Streamlit displays a Figure
 ```
 
@@ -114,8 +115,8 @@ Run the deterministic tests:
 python -m pytest -q
 ```
 
-Optionally verify all six natural-language tool mappings against the real
-local model:
+Optionally verify the supported natural-language tool mappings against the
+real local model:
 
 ```powershell
 $env:RUN_OLLAMA_INTEGRATION = "1"
@@ -142,8 +143,18 @@ source .venv/bin/activate
 streamlit run app.py
 ```
 
-Select one or more module serial numbers, then use the `Natural Language
-Request` tab. Example requests:
+Use the `Natural Language Request` tab to select modules or operate on the
+current selection. Manual preselection is not required for a selection
+request. Example selection requests:
+
+- `选择20号模块`
+- `选择20-23号模块`
+- `选择所有模块`
+- `选择BATCH等于4的模块`
+- `选择模块长度大于22.31 mm的模块`
+- `选择所有Good for loading的模块`
+
+Example requests operating on the current selection:
 
 - `查看所选模块数据`
 - `计算所选模块的长宽统计`
@@ -152,9 +163,17 @@ Request` tab. Example requests:
 - `画出所选模块的长宽直方图`
 - `画出所选模块的 ASIC MF Edge 分布`
 
-The selected SN list is an allowlist. The model cannot introduce another
-module ID. One request may call exactly one tool; split data-and-plot or other
-multi-action requests into separate submissions.
+For exact SNs, `select_modules` may choose only from SNs that exist in the
+loaded data. A range such as `20-23号` means the inclusive range of trailing SN
+numbers. Conditional selection supports CSV columns and the derived
+`ASIC_MF_EDGE_HV_MEAN`, `ASIC_MF_EDGE_HV_DIFFERENCE`,
+`ASIC_MF_EDGE_LV_MEAN`, `ASIC_MF_EDGE_LV_DIFFERENCE`, and `LOADING_STATUS`
+fields. Multiple conditions use AND by default; explicit alternatives use OR.
+
+After selection, the selected SN list remains an allowlist for data,
+statistics, and plot tools. One request may call exactly one tool; split a
+selection-and-plot, data-and-plot, or other multi-action request into separate
+submissions.
 
 The SN selector remains sorted by the numeric suffix of `SERIAL_NUMBER`, then
 by `BATCH`. The dropdown displays only the serial number and supports its
@@ -194,6 +213,7 @@ print(result.data)
 
 Available tools:
 
+- `select_modules`
 - `get_module_data`
 - `get_statistics`
 - `create_plot`

@@ -3,10 +3,9 @@ from pathlib import Path
 import pandas as pd
 
 
-def _to_boolean(
-    series: pd.Series,
-    column_name: str,
-) -> pd.Series:
+def _to_boolean(series: pd.Series,
+                column_name: str,
+               ) -> pd.Series:
     values = series.astype("string").str.strip().str.upper()
     mapping = {
         "T": True,

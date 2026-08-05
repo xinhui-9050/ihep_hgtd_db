@@ -55,6 +55,12 @@ sorting logic in the frontend.
 `search_modules()` has a separate responsibility: when the caller explicitly
 provides a list of module IDs, it must preserve the caller's requested order.
 
+Natural-language selection uses the `select_modules` tool and updates the same
+multiselect through Streamlit session state. It supports exact complete SNs,
+inclusive ranges of trailing SN numbers, all modules, and deterministic field
+conditions. Range, all, and condition results use the standard SN/BATCH sort.
+Do not parse these requests directly in `app.py`.
+
 ## Data and Return Rules
 
 - `SERIAL_NUMBER` is the canonical module identifier.
@@ -92,8 +98,9 @@ Do not change these rules without explicit confirmation.
 
 ## Tool Interface
 
-The initial public tools are:
+The public tools are:
 
+- `select_modules`
 - `get_module_data`
 - `get_statistics`
 - `create_plot`
@@ -128,11 +135,19 @@ Do not add API keys for the local server or expose Ollama on `0.0.0.0`.
 `get_ollama_tool_definitions()` must convert the existing Pydantic-generated
 tool schemas. Do not manually maintain a second schema in a prompt.
 
-The selected SN list is an allowlist for model-generated `module_ids`. Reject
-unknown tools, invalid arguments, unselected module IDs, missing tool calls,
-and multiple tool calls. The first version accepts exactly one tool call per
-request. Ask the user to split a multi-action request instead of silently
+The selected SN list is an allowlist for `get_module_data`, `get_statistics`,
+and `create_plot`. `select_modules` is the only tool allowed to choose from the
+complete available SN list. Reject unknown tools, invalid arguments,
+unavailable or unselected module IDs, missing tool calls, and multiple tool
+calls. One request accepts exactly one tool call. Ask the user to split a
+selection-and-analysis or other multi-action request instead of silently
 executing part of it.
+
+For natural-language SN ranges such as `20-23号`, interpret the numbers as an
+inclusive range of the trailing numeric part of `SERIAL_NUMBER`. Condition
+filters may use real CSV columns and the deterministic derived ASIC MF Edge
+mean/difference and `LOADING_STATUS` fields. Multiple conditions default to
+logical AND; use logical OR only when the user explicitly asks for alternatives.
 
 Preserve the agreed Chinese plot semantics: `长宽分布` or `每个模块的长宽`
 selects `module_dimensions`; only an explicit `直方图` or `histogram` selects

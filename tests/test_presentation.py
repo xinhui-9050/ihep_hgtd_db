@@ -102,3 +102,30 @@ def test_format_plot_result():
     text = format_tool_result(result)
 
     assert text == "已为 **2** 个模块生成ASIC MF Edge 分布图。"
+
+
+def test_format_module_selection():
+    result = ToolResult(
+        tool_name="select_modules",
+        data={
+            "module_count": 2,
+            "module_ids": ["M001", "M002"],
+        },
+    )
+
+    text = format_tool_result(result)
+
+    assert "已选择 **2** 个模块" in text
+    assert "M001、M002" in text
+
+
+def test_format_empty_module_selection():
+    result = ToolResult(
+        tool_name="select_modules",
+        data={
+            "module_count": 0,
+            "module_ids": [],
+        },
+    )
+
+    assert "当前选择已清空" in format_tool_result(result)

@@ -87,14 +87,97 @@ serial_number_options = (
     .drop_duplicates()
     .tolist()
 )
+
+if "pending_serial_number_selection" in st.session_state:
+    st.session_state["selected_serial_numbers"] = st.session_state.pop(
+        "pending_serial_number_selection"
+    )
+
 selected_serial_numbers = st.multiselect(
     "Select module serial numbers",
     options=serial_number_options,
     placeholder="Choose one or more modules",
+    key="selected_serial_numbers",
 )
 
+request_tab, measurements_tab, status_tab, plots_tab = st.tabs(
+    [
+        "Natural Language Request",
+        "Measurements & Statistics",
+        "Loading Status",
+        "Plots",
+    ]
+)
+
+
+with request_tab:
+    st.subheader("Ask about modules")
+    st.caption(
+        "Examples: 选择20-23号模块；选择所有模块；选择长度大于"
+        "22.3 mm的模块；查看所选模块数据；画出所选模块的长宽分布。"
+    )
+
+    selection_notice = st.session_state.pop(
+        "natural_language_selection_notice",
+        None,
+    )
+
+    if selection_notice:
+        st.success(selection_notice)
+
+    with st.form("natural_language_request"):
+        request_text = st.text_input(
+            "Request",
+            placeholder="Describe one selection, data, statistics, or plot request",
+        )
+        request_submitted = st.form_submit_button("Run request")
+
+    if request_submitted:
+        try:
+            with st.spinner("Selecting and running a tool..."):
+                execution = run_natural_language_request(
+                    df,
+                    request_text,
+                    selected_serial_numbers,
+                    available_module_ids=serial_number_options,
+                )
+
+            if execution.tool_call.name == "select_modules":
+                selected_ids = execution.tool_result.data["module_ids"]
+                st.session_state["pending_serial_number_selection"] = (
+                    selected_ids
+                )
+                st.session_state["natural_language_selection_notice"] = (
+                    format_tool_result(execution.tool_result)
+                )
+                st.rerun()
+
+            st.markdown(format_tool_result(execution.tool_result))
+
+            if execution.tool_result.figure is not None:
+                st.pyplot(
+                    execution.tool_result.figure,
+                    clear_figure=True,
+                )
+
+            with st.expander("Tool call"):
+                st.json(
+                    {
+                        "name": execution.tool_call.name,
+                        "arguments": execution.tool_call.arguments,
+                    }
+                )
+        except (LLMRequestError, ValueError) as error:
+            st.error(str(error))
+
+
 if not selected_serial_numbers:
-    st.info("Select at least one module to begin.")
+    with measurements_tab:
+        st.info("Select modules manually or with a natural-language request.")
+    with status_tab:
+        st.info("Select modules manually or with a natural-language request.")
+    with plots_tab:
+        st.info("Select modules manually or with a natural-language request.")
     st.stop()
 
 
@@ -115,58 +198,6 @@ try:
 except ValueError as error:
     st.error(str(error))
     st.stop()
-
-
-request_tab, measurements_tab, status_tab, plots_tab = st.tabs(
-    [
-        "Natural Language Request",
-        "Measurements & Statistics",
-        "Loading Status",
-        "Plots",
-    ]
-)
-
-
-with request_tab:
-    st.subheader("Ask about the selected modules")
-    st.caption(
-        "Examples: 查看所选模块数据；计算所选模块的长宽统计；"
-        "画出所选模块的 ASIC MF Edge 分布。"
-    )
-
-    with st.form("natural_language_request"):
-        request_text = st.text_input(
-            "Request",
-            placeholder="Describe one data, statistics, or plot request",
-        )
-        request_submitted = st.form_submit_button("Run request")
-
-    if request_submitted:
-        try:
-            with st.spinner("Selecting and running a tool..."):
-                execution = run_natural_language_request(
-                    df,
-                    request_text,
-                    selected_serial_numbers,
-                )
-
-            st.markdown(format_tool_result(execution.tool_result))
-
-            if execution.tool_result.figure is not None:
-                st.pyplot(
-                    execution.tool_result.figure,
-                    clear_figure=True,
-                )
-
-            with st.expander("Tool call"):
-                st.json(
-                    {
-                        "name": execution.tool_call.name,
-                        "arguments": execution.tool_call.arguments,
-                    }
-                )
-        except (LLMRequestError, ValueError) as error:
-            st.error(str(error))
 
 
 with measurements_tab:

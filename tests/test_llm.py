@@ -65,6 +65,7 @@ def test_ollama_tool_definitions_use_pydantic_schemas():
     definitions = get_ollama_tool_definitions()
 
     assert [definition["function"]["name"] for definition in definitions] == [
+        "select_modules",
         "get_module_data",
         "get_statistics",
         "create_plot",
@@ -112,6 +113,7 @@ def test_select_tool_call_returns_validated_arguments():
     }
     assert "M002" in client.calls[0]["messages"][0]["content"]
     assert "直方图" in client.calls[0]["messages"][0]["content"]
+    assert "serial_number_range" in client.calls[0]["messages"][0]["content"]
 
 
 def test_run_natural_language_request_executes_selected_tool():
@@ -152,8 +154,43 @@ def test_empty_request_is_rejected_before_model_call():
     assert client.calls == []
 
 
-def test_empty_module_selection_is_rejected():
-    with pytest.raises(LLMRequestError, match="请先选择"):
+def test_natural_language_can_select_without_manual_selection():
+    client = FakeClient(
+        make_response(
+            [
+                make_tool_call(
+                    "select_modules",
+                    {
+                        "selection_type": "serial_number_range",
+                        "start_suffix": 1,
+                        "end_suffix": 2,
+                    },
+                )
+            ]
+        )
+    )
+
+    tool_call = select_tool_call(
+        "选择1-2号模块",
+        [],
+        available_module_ids=["M001", "M002"],
+        client=client,
+        config=OllamaConfig(),
+    )
+
+    assert tool_call.name == "select_modules"
+    assert tool_call.arguments == {
+        "selection_type": "serial_number_range",
+        "module_ids": [],
+        "start_suffix": 1,
+        "end_suffix": 2,
+        "conditions": [],
+        "condition_match": "all",
+    }
+
+
+def test_no_available_modules_is_rejected():
+    with pytest.raises(LLMRequestError, match="没有可供选择的模块"):
         select_tool_call(
             "查看模块数据",
             [],
@@ -249,13 +286,73 @@ def test_unselected_module_is_rejected():
         )
     )
 
-    with pytest.raises(LLMRequestError, match="未选择的模块: M999"):
+    with pytest.raises(LLMRequestError, match="不允许使用的模块: M999"):
         select_tool_call(
             "查看模块数据",
             ["M001"],
             client=client,
             config=OllamaConfig(),
         )
+
+
+def test_selection_tool_can_use_available_unselected_module():
+    client = FakeClient(
+        make_response(
+            [
+                make_tool_call(
+                    "select_modules",
+                    {
+                        "selection_type": "serial_numbers",
+                        "module_ids": ["M002"],
+                    },
+                )
+            ]
+        )
+    )
+
+    tool_call = select_tool_call(
+        "选择M002",
+        ["M001"],
+        available_module_ids=["M001", "M002"],
+        client=client,
+        config=OllamaConfig(),
+    )
+
+    assert tool_call.name == "select_modules"
+    assert tool_call.arguments["module_ids"] == ["M002"]
+
+
+def test_run_selection_request_executes_condition_filter():
+    client = FakeClient(
+        make_response(
+            [
+                make_tool_call(
+                    "select_modules",
+                    {
+                        "selection_type": "conditions",
+                        "conditions": [
+                            {
+                                "field": "MODULE_LENGTH",
+                                "operator": "gt",
+                                "value": 22.31,
+                            }
+                        ],
+                    },
+                )
+            ]
+        )
+    )
+
+    execution = run_natural_language_request(
+        make_test_data(),
+        "选择长度大于22.31的模块",
+        [],
+        client=client,
+        config=OllamaConfig(),
+    )
+
+    assert execution.tool_call.name == "select_modules"
+    assert execution.tool_result.data["module_ids"] == ["M002"]
 
 
 def test_connection_error_is_wrapped():

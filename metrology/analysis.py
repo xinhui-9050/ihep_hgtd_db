@@ -113,12 +113,11 @@ def calculate_asic_mf_edge_metrics(df: pd.DataFrame,
     return metrics
 
 
-def _check_asic_mf_edge_pair(
-    metrics: dict[str, object],
-    mean_min: float,
-    mean_max: float,
-    max_abs_difference: float,
-) -> dict[str, object]:
+def _check_asic_mf_edge_pair(metrics: dict[str, object],
+                             mean_min: float,
+                             mean_max: float,
+                             max_abs_difference: float,
+                             ) -> dict[str, object]:
     mean = metrics["MEAN"]
     difference = metrics["DIFFERENCE"]
 

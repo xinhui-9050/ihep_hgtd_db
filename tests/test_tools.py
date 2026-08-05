@@ -25,8 +25,107 @@ def sample_df():
             "ASIC_MF_EDGE_CENTER_HV": [2.0, 2.1, 2.2],
             "ASIC_MF_EDGE_OUTER_LV": [2.3, 2.4, 2.5],
             "ASIC_MF_EDGE_CENTER_LV": [2.2, 2.3, 2.4],
+            "MODULE_FLEX_OVERHANGS_SENSOR": [False, False, True],
+            "ROTATION_ANGLE_ASIC_MF_HV": [0.01, 0.02, 0.03],
+            "ROTATION_ANGLE_ASIC_MF_LV": [0.01, 0.02, 0.03],
+            "DISTANCE_CENTER_MF_HYBRIDS": [0.01, 0.02, 0.03],
         }
     )
+
+
+def test_select_exact_module(sample_df):
+    result = execute_tool(
+        sample_df,
+        "select_modules",
+        {
+            "selection_type": "serial_numbers",
+            "module_ids": ["M002"],
+        },
+    )
+
+    assert result.figure is None
+    assert result.data["module_ids"] == ["M002"]
+
+
+def test_select_module_range(sample_df):
+    result = execute_tool(
+        sample_df,
+        "select_modules",
+        {
+            "selection_type": "serial_number_range",
+            "start_suffix": 1,
+            "end_suffix": 2,
+        },
+    )
+
+    assert result.data["module_ids"] == ["M001", "M002"]
+
+
+def test_single_range_bound_selects_one_suffix(sample_df):
+    result = execute_tool(
+        sample_df,
+        "select_modules",
+        {
+            "selection_type": "serial_number_range",
+            "start_suffix": 2,
+        },
+    )
+
+    assert result.data["criteria"]["end_suffix"] == 2
+    assert result.data["module_ids"] == ["M002"]
+
+
+def test_select_all_modules(sample_df):
+    result = execute_tool(
+        sample_df,
+        "select_modules",
+        {"selection_type": "all"},
+    )
+
+    assert result.data["module_ids"] == ["M001", "M002", "M003"]
+
+
+def test_select_modules_by_raw_and_derived_conditions(sample_df):
+    result = execute_tool(
+        sample_df,
+        "select_modules",
+        {
+            "selection_type": "conditions",
+            "conditions": [
+                {
+                    "field": "MODULE_LENGTH",
+                    "operator": "ge",
+                    "value": 40.0,
+                },
+                {
+                    "field": "ASIC_MF_EDGE_HV_MEAN",
+                    "operator": "le",
+                    "value": 2.15,
+                },
+            ],
+        },
+    )
+
+    assert result.data["module_ids"] == ["M001"]
+
+
+def test_select_modules_by_loading_status(sample_df):
+    result = execute_tool(
+        sample_df,
+        "select_modules",
+        {
+            "selection_type": "conditions",
+            "conditions": [
+                {
+                    "field": "LOADING_STATUS",
+                    "operator": "eq",
+                    "value": "GOOD_FOR_LOADING",
+                }
+            ],
+        },
+    )
+
+    assert result.data["module_ids"] == ["M001", "M002"]
 
 
 def test_get_module_data_preserves_requested_order(sample_df):
@@ -119,6 +218,7 @@ def test_tool_definitions_include_input_schemas():
     definitions = get_tool_definitions()
 
     assert [definition["name"] for definition in definitions] == [
+        "select_modules",
         "get_module_data",
         "get_statistics",
         "create_plot",
@@ -144,5 +244,18 @@ def test_extra_arguments_are_rejected(sample_df):
             {
                 "module_ids": ["M001"],
                 "unexpected": True,
+            },
+        )
+
+
+def test_invalid_selection_range_is_rejected(sample_df):
+    with pytest.raises(ValidationError):
+        execute_tool(
+            sample_df,
+            "select_modules",
+            {
+                "selection_type": "serial_number_range",
+                "start_suffix": 3,
+                "end_suffix": 1,
             },
         )

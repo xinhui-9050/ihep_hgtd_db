@@ -9,17 +9,23 @@ from pydantic import BaseModel
 from .analysis import (
     calculate_asic_mf_edge_metrics,
     calculate_dimension_statistics,
+    classify_module_loading_status,
 )
 from .plots import (
     plot_asic_mf_edge_metrics,
     plot_dimension_histograms,
     plot_module_dimensions,
 )
-from .query import get_module_data, search_modules
+from .query import (
+    get_module_data,
+    search_modules,
+    select_module_serial_numbers,
+)
 from .schemas import (
     CreatePlotArguments,
     GetModuleDataArguments,
     GetStatisticsArguments,
+    SelectModulesArguments,
 )
 
 
@@ -44,6 +50,14 @@ class ToolSpec:
     handler: Callable[[pd.DataFrame, BaseModel], ToolResult]
 
 
+ASIC_DERIVED_SELECTION_FIELDS = {
+    "ASIC_MF_EDGE_HV_MEAN",
+    "ASIC_MF_EDGE_HV_DIFFERENCE",
+    "ASIC_MF_EDGE_LV_MEAN",
+    "ASIC_MF_EDGE_LV_DIFFERENCE",
+}
+
+
 def _select_modules(
     df: pd.DataFrame,
     module_ids: list[str],
@@ -62,6 +76,73 @@ def _select_modules(
         )
 
     return modules
+
+
+def _add_derived_selection_fields(
+    df: pd.DataFrame,
+    requested_fields: set[str],
+) -> pd.DataFrame:
+    selection_df = df.copy()
+
+    if requested_fields & ASIC_DERIVED_SELECTION_FIELDS:
+        metrics = calculate_asic_mf_edge_metrics(df)
+        selection_df["ASIC_MF_EDGE_HV_MEAN"] = selection_df[
+            "SERIAL_NUMBER"
+        ].map(
+            lambda module_id: metrics[str(module_id)]["HV"]["MEAN"]
+        )
+        selection_df["ASIC_MF_EDGE_HV_DIFFERENCE"] = selection_df[
+            "SERIAL_NUMBER"
+        ].map(
+            lambda module_id: metrics[str(module_id)]["HV"]["DIFFERENCE"]
+        )
+        selection_df["ASIC_MF_EDGE_LV_MEAN"] = selection_df[
+            "SERIAL_NUMBER"
+        ].map(
+            lambda module_id: metrics[str(module_id)]["LV"]["MEAN"]
+        )
+        selection_df["ASIC_MF_EDGE_LV_DIFFERENCE"] = selection_df[
+            "SERIAL_NUMBER"
+        ].map(
+            lambda module_id: metrics[str(module_id)]["LV"]["DIFFERENCE"]
+        )
+
+    if "LOADING_STATUS" in requested_fields:
+        loading_status = classify_module_loading_status(df)
+        selection_df["LOADING_STATUS"] = selection_df[
+            "SERIAL_NUMBER"
+        ].map(
+            lambda module_id: loading_status[str(module_id)]["STATUS"]
+        )
+
+    return selection_df
+
+
+def _select_module_ids(
+    df: pd.DataFrame,
+    arguments: BaseModel,
+) -> ToolResult:
+    parsed = SelectModulesArguments.model_validate(arguments)
+    requested_fields = {
+        condition.field
+        for condition in parsed.conditions
+    }
+    selection_df = _add_derived_selection_fields(df, requested_fields)
+    parsed_arguments = parsed.model_dump()
+    module_ids = select_module_serial_numbers(
+        selection_df,
+        **parsed_arguments,
+    )
+
+    return ToolResult(
+        tool_name="select_modules",
+        data={
+            "selection_type": parsed.selection_type,
+            "module_count": len(module_ids),
+            "module_ids": module_ids,
+            "criteria": parsed_arguments,
+        },
+    )
 
 
 def _get_module_data(
@@ -132,6 +213,18 @@ def _create_plot(
 
 
 TOOL_REGISTRY = {
+    "select_modules": ToolSpec(
+        name="select_modules",
+        description=(
+            "Replace the frontend module selection. Select one or more exact "
+            "serial numbers, an inclusive range of trailing SN numbers, all "
+            "modules, or modules matching deterministic field conditions. "
+            "Use this tool only when the user asks to select or filter which "
+            "modules are active."
+        ),
+        arguments_model=SelectModulesArguments,
+        handler=_select_module_ids,
+    ),
     "get_module_data": ToolSpec(
         name="get_module_data",
         description=(

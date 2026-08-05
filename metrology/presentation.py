@@ -104,7 +104,23 @@ def _format_plot_result(data: dict[str, Any]) -> str:
     return f"已为 **{data['module_count']}** 个模块生成{plot_name}。"
 
 
+def _format_module_selection(data: dict[str, Any]) -> str:
+    module_ids = data["module_ids"]
+
+    if not module_ids:
+        return "没有找到满足选择条件的模块，当前选择已清空。"
+
+    serial_numbers = "、".join(module_ids)
+    return (
+        f"已选择 **{data['module_count']}** 个模块：\n\n"
+        f"{serial_numbers}"
+    )
+
+
 def format_tool_result(result: ToolResult) -> str:
+    if result.tool_name == "select_modules":
+        return _format_module_selection(result.data)
+
     if result.tool_name == "get_module_data":
         return _format_module_data(result.data)
 

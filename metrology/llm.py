@@ -9,6 +9,7 @@ from ollama import Client, ResponseError
 from pydantic import ValidationError
 
 from .tools import (
+    ASIC_DERIVED_SELECTION_FIELDS,
     TOOL_REGISTRY,
     ToolResult,
     execute_tool,
@@ -120,15 +121,42 @@ def get_ollama_tool_definitions() -> list[dict[str, Any]]:
     ]
 
 
-def _build_system_message(module_ids: list[str]) -> str:
+def _build_system_message(
+    module_ids: list[str],
+    available_module_ids: list[str],
+    selectable_fields: list[str],
+) -> str:
     selected_modules = json.dumps(module_ids, ensure_ascii=False)
+    available_modules = json.dumps(
+        available_module_ids,
+        ensure_ascii=False,
+    )
+    fields = json.dumps(selectable_fields, ensure_ascii=False)
     return (
         "You select exactly one metrology tool for the user's request. "
         "Do not calculate measurements, statistics, or loading decisions. "
         f"The frontend-selected module IDs are: {selected_modules}. "
-        "Every module_ids argument must use exact values from that list. "
+        f"All available module IDs are: {available_modules}. "
+        "For get_module_data, get_statistics, and create_plot, every "
+        "module_ids argument must use exact values from the frontend-selected "
+        "list. "
         "If the user refers to selected modules, use the complete list in "
         "the same order. Never invent, shorten, or reformat a module ID. "
+        "Use select_modules only when the user asks to select, filter, or "
+        "replace the active module selection. For one or more named modules, "
+        "use selection_type serial_numbers and exact complete IDs from the "
+        "available list. For a request such as 20-23号, use "
+        "serial_number_range with inclusive start_suffix 20 and end_suffix "
+        "23. For a single short number such as 20号, prefer serial_numbers "
+        "with the exact complete available ID ending in 20; if using a range, "
+        "set both suffix bounds to 20. For 所有模块, use selection_type all. "
+        "For condition filtering, "
+        "use selection_type conditions; condition_match all means AND and "
+        "any means OR. Valid condition fields are: "
+        f"{fields}. Do not invent a condition field. Use eq for 等于, gt/ge "
+        "for 大于/大于等于, lt/le for 小于/小于等于, and inclusive between "
+        "for 在范围内. LOADING_STATUS values are GOOD_FOR_LOADING, "
+        "NOT_GOOD_FOR_LOADING, and UNKNOWN. "
         "For Chinese plot requests, use module_dimensions for 长宽分布 or "
         "每个模块的长宽. Use dimension_histograms only when the request "
         "explicitly says 直方图 or histogram. "
@@ -140,7 +168,8 @@ def _build_system_message(module_ids: list[str]) -> str:
 def _validate_model_tool_call(
     tool_name: str,
     arguments: dict[str, Any],
-    allowed_module_ids: list[str],
+    selected_module_ids: list[str],
+    available_module_ids: list[str],
 ) -> LLMToolCall:
     if tool_name not in TOOL_REGISTRY:
         raise LLMRequestError(f"模型选择了未知工具: {tool_name}")
@@ -155,15 +184,20 @@ def _validate_model_tool_call(
         raise LLMRequestError("模型返回的工具参数未通过校验") from error
 
     normalized_arguments = parsed_arguments.model_dump()
+    allowed_module_ids = (
+        available_module_ids
+        if tool_name == "select_modules"
+        else selected_module_ids
+    )
     unexpected_module_ids = [
         module_id
-        for module_id in normalized_arguments["module_ids"]
+        for module_id in normalized_arguments.get("module_ids", [])
         if module_id not in allowed_module_ids
     ]
 
     if unexpected_module_ids:
         raise LLMRequestError(
-            "模型返回了未选择的模块: "
+            "模型返回了不允许使用的模块: "
             f"{', '.join(unexpected_module_ids)}"
         )
 
@@ -177,6 +211,8 @@ def select_tool_call(
     request: str,
     module_ids: list[str],
     *,
+    available_module_ids: list[str] | None = None,
+    selectable_fields: list[str] | None = None,
     client: OllamaChatClient | None = None,
     config: OllamaConfig | None = None,
 ) -> LLMToolCall:
@@ -185,8 +221,26 @@ def select_tool_call(
     if not normalized_request:
         raise LLMRequestError("需求不能为空")
 
-    if not module_ids:
-        raise LLMRequestError("请先选择至少一个模块")
+    resolved_available_module_ids = (
+        available_module_ids
+        if available_module_ids is not None
+        else module_ids
+    )
+
+    if not resolved_available_module_ids:
+        raise LLMRequestError("当前没有可供选择的模块")
+
+    resolved_selectable_fields = selectable_fields or [
+        "SERIAL_NUMBER",
+        "BATCH",
+        "MODULE_LENGTH",
+        "MODULE_WIDTH",
+        "ASIC_MF_EDGE_HV_MEAN",
+        "ASIC_MF_EDGE_HV_DIFFERENCE",
+        "ASIC_MF_EDGE_LV_MEAN",
+        "ASIC_MF_EDGE_LV_DIFFERENCE",
+        "LOADING_STATUS",
+    ]
 
     resolved_config = config or load_ollama_config()
     resolved_client = client or create_ollama_client(resolved_config)
@@ -197,7 +251,11 @@ def select_tool_call(
             messages=[
                 {
                     "role": "system",
-                    "content": _build_system_message(module_ids),
+                    "content": _build_system_message(
+                        module_ids,
+                        resolved_available_module_ids,
+                        resolved_selectable_fields,
+                    ),
                 },
                 {
                     "role": "user",
@@ -236,6 +294,7 @@ def select_tool_call(
         function.name,
         dict(function.arguments or {}),
         module_ids,
+        resolved_available_module_ids,
     )
 
 
@@ -244,12 +303,23 @@ def run_natural_language_request(
     request: str,
     module_ids: list[str],
     *,
+    available_module_ids: list[str] | None = None,
     client: OllamaChatClient | None = None,
     config: OllamaConfig | None = None,
 ) -> LLMExecutionResult:
+    resolved_available_module_ids = (
+        available_module_ids
+        if available_module_ids is not None
+        else df["SERIAL_NUMBER"].astype(str).drop_duplicates().tolist()
+    )
+    selectable_fields = list(df.columns) + sorted(
+        ASIC_DERIVED_SELECTION_FIELDS | {"LOADING_STATUS"}
+    )
     tool_call = select_tool_call(
         request,
         module_ids,
+        available_module_ids=resolved_available_module_ids,
+        selectable_fields=selectable_fields,
         client=client,
         config=config,
     )
