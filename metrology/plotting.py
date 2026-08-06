@@ -2,8 +2,8 @@ import matplotlib.pyplot as plt
 import pandas as pd
 from matplotlib.figure import Figure
 
-from .analysis import calculate_asic_mf_edge_metrics
-from .query import search_modules
+from .asic_metrics import calculate_asic_mf_edge_metrics
+from .module_query import search_modules
 
 
 def plot_module_dimensions(

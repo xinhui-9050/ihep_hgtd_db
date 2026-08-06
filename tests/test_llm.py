@@ -3,11 +3,10 @@ from types import SimpleNamespace
 import pandas as pd
 import pytest
 
-from metrology.llm import (
+from llm_adapter.ollama_client import OllamaConfig, load_ollama_config
+from llm_adapter.tool_router import (
     LLMRequestError,
-    OllamaConfig,
     get_ollama_tool_definitions,
-    load_ollama_config,
     run_natural_language_request,
     select_tool_call,
 )

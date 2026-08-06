@@ -1,5 +1,5 @@
-from metrology.presentation import format_tool_result
-from metrology.tools import ToolResult
+from tooling.presentation import format_tool_result
+from tooling.registry import ToolResult
 
 
 def test_format_module_data():

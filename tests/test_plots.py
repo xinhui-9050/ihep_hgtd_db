@@ -3,7 +3,7 @@ import pandas as pd
 
 matplotlib.use("Agg")
 
-from metrology.plots import (
+from metrology.plotting import (
     plot_asic_mf_edge_metrics,
     plot_dimension_histograms,
     plot_module_dimensions,

@@ -6,21 +6,19 @@ import pandas as pd
 from matplotlib.figure import Figure
 from pydantic import BaseModel
 
-from .analysis import (
-    calculate_asic_mf_edge_metrics,
-    calculate_dimension_statistics,
-    classify_module_loading_status,
-)
-from .plots import (
-    plot_asic_mf_edge_metrics,
-    plot_dimension_histograms,
-    plot_module_dimensions,
-)
-from .query import (
+from metrology.asic_metrics import calculate_asic_mf_edge_metrics
+from metrology.loading import classify_module_loading_status
+from metrology.module_query import (
     get_module_data,
     search_modules,
     select_module_serial_numbers,
 )
+from metrology.plotting import (
+    plot_asic_mf_edge_metrics,
+    plot_dimension_histograms,
+    plot_module_dimensions,
+)
+from metrology.statistics import calculate_dimension_statistics
 from .schemas import (
     CreatePlotArguments,
     GetModuleDataArguments,

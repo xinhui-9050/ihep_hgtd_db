@@ -1,25 +1,28 @@
 from pathlib import Path
+from time import perf_counter
 
 import pandas as pd
 import streamlit as st
 
-from metrology.analysis import (
-    calculate_asic_mf_edge_metrics,
-    calculate_dimension_statistics,
-    classify_module_loading_status,
+from llm_adapter.ollama_client import load_ollama_config
+from llm_adapter.tool_router import (
+    LLMRequestError,
+    run_natural_language_request,
 )
-from metrology.data import load_data
-from metrology.llm import LLMRequestError, run_natural_language_request
-from metrology.plots import (
+from metrology.asic_metrics import calculate_asic_mf_edge_metrics
+from metrology.data_loader import load_data
+from metrology.loading import classify_module_loading_status
+from metrology.module_query import (
+    search_modules,
+    sort_modules_by_serial_number,
+)
+from metrology.plotting import (
     plot_asic_mf_edge_metrics,
     plot_dimension_histograms,
     plot_module_dimensions,
 )
-from metrology.presentation import format_tool_result
-from metrology.query import (
-    search_modules,
-    sort_modules_by_serial_number,
-)
+from metrology.statistics import calculate_dimension_statistics
+from tooling.presentation import format_tool_result
 
 
 DATA_PATH = Path(__file__).parent / "data" / "data.csv"
@@ -133,14 +136,44 @@ with request_tab:
         request_submitted = st.form_submit_button("Run request")
 
     if request_submitted:
+        started_at = perf_counter()
+        model_name = "unknown"
+
         try:
+            ollama_config = load_ollama_config()
+            model_name = ollama_config.model
+
             with st.spinner("Selecting and running a tool..."):
                 execution = run_natural_language_request(
                     df,
                     request_text,
                     selected_serial_numbers,
                     available_module_ids=serial_number_options,
+                    config=ollama_config,
                 )
+
+            result_text = format_tool_result(execution.tool_result)
+            actual_module_ids = execution.tool_call.arguments.get(
+                "module_ids",
+                [],
+            )
+
+            if execution.tool_call.name == "select_modules":
+                actual_module_ids = execution.tool_result.data["module_ids"]
+
+            st.session_state["last_evaluation_trace"] = {
+                "request": request_text.strip(),
+                "model": model_name,
+                "status": "SUCCESS",
+                "actual_tool": execution.tool_call.name,
+                "actual_arguments": execution.tool_call.arguments,
+                "actual_module_ids": actual_module_ids,
+                "actual_result_or_error": result_text,
+                "latency_seconds": round(
+                    perf_counter() - started_at,
+                    3,
+                ),
+            }
 
             if execution.tool_call.name == "select_modules":
                 selected_ids = execution.tool_result.data["module_ids"]
@@ -148,11 +181,11 @@ with request_tab:
                     selected_ids
                 )
                 st.session_state["natural_language_selection_notice"] = (
-                    format_tool_result(execution.tool_result)
+                    result_text
                 )
                 st.rerun()
 
-            st.markdown(format_tool_result(execution.tool_result))
+            st.markdown(result_text)
 
             if execution.tool_result.figure is not None:
                 st.pyplot(
@@ -160,15 +193,27 @@ with request_tab:
                     clear_figure=True,
                 )
 
-            with st.expander("Tool call"):
-                st.json(
-                    {
-                        "name": execution.tool_call.name,
-                        "arguments": execution.tool_call.arguments,
-                    }
-                )
         except (LLMRequestError, ValueError) as error:
+            st.session_state["last_evaluation_trace"] = {
+                "request": request_text.strip(),
+                "model": model_name,
+                "status": "ERROR",
+                "actual_tool": None,
+                "actual_arguments": None,
+                "actual_module_ids": list(selected_serial_numbers),
+                "actual_result_or_error": str(error),
+                "latency_seconds": round(
+                    perf_counter() - started_at,
+                    3,
+                ),
+            }
             st.error(str(error))
+
+    last_evaluation_trace = st.session_state.get("last_evaluation_trace")
+
+    if last_evaluation_trace:
+        with st.expander("Last Evaluation Trace", expanded=True):
+            st.json(last_evaluation_trace, expanded=True)
 
 
 if not selected_serial_numbers:

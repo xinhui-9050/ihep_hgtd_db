@@ -37,8 +37,8 @@ def parse_arguments() -> argparse.Namespace:
 def main() -> None:
     args = parse_arguments()
 
-    from metrology.data import load_data
-    from metrology.query import get_module_data, search_modules
+    from metrology.data_loader import load_data
+    from metrology.module_query import get_module_data, search_modules
 
     if len(args.sn) != len(set(args.sn)):
         raise ValueError("SN不能重复")
@@ -65,7 +65,7 @@ def main() -> None:
             )
 
     if "statistics" in args.actions:
-        from metrology.analysis import calculate_dimension_statistics
+        from metrology.statistics import calculate_dimension_statistics
 
         pprint(
             calculate_dimension_statistics(modules),
@@ -73,12 +73,12 @@ def main() -> None:
         )
 
     if "dimensions" in args.actions:
-        from metrology.plots import plot_module_dimensions
+        from metrology.plotting import plot_module_dimensions
 
         plot_module_dimensions(modules)
 
     if "histograms" in args.actions:
-        from metrology.plots import plot_dimension_histograms
+        from metrology.plotting import plot_dimension_histograms
 
         plot_dimension_histograms(
             modules,
@@ -86,12 +86,12 @@ def main() -> None:
         )
 
     if "asic-mf-edge" in args.actions:
-        from metrology.plots import plot_asic_mf_edge_metrics
+        from metrology.plotting import plot_asic_mf_edge_metrics
 
         plot_asic_mf_edge_metrics(modules)
 
     if "loading-status" in args.actions:
-        from metrology.analysis import classify_module_loading_status
+        from metrology.loading import classify_module_loading_status
 
         pprint(
             classify_module_loading_status(modules),

@@ -1,7 +1,7 @@
 import pandas as pd
 import pytest
 
-from metrology.fixed_requests import (
+from tooling.fixed_requests import (
     DIMENSION_STATISTICS_REQUEST,
     MODULE_DATA_REQUEST,
     run_fixed_request,

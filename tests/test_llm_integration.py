@@ -2,7 +2,7 @@ import os
 
 import pytest
 
-from metrology.llm import select_tool_call
+from llm_adapter.tool_router import select_tool_call
 
 
 AVAILABLE_MODULE_IDS = [

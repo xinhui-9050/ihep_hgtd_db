@@ -1,6 +1,6 @@
 import pandas as pd
 
-from metrology.query import search_modules
+from metrology.module_query import search_modules
 
 def make_test_data() -> pd.DataFrame:
     return pd.DataFrame(

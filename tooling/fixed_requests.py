@@ -1,6 +1,6 @@
 import pandas as pd
 
-from .tools import ToolResult, execute_tool
+from .registry import ToolResult, execute_tool
 
 
 MODULE_DATA_REQUEST = "查看所选模块数据"

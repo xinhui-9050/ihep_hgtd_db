@@ -20,6 +20,17 @@ Natural-language request
 The model does not calculate measurements, statistics, plots, or loading
 status. It is only an intent and argument adapter.
 
+The code is separated by responsibility:
+
+- `metrology/`: deterministic loading, query, statistics, ASIC metrics,
+  loading status, and plotting.
+- `tooling/`: Pydantic tool schemas, registry, dispatch, fixed requests, and
+  readable result formatting.
+- `llm_adapter/`: Ollama configuration and natural-language tool routing.
+- `evaluation/`: version-controlled evaluation baseline and automated runner;
+  generated files under `evaluation/results/` are ignored by Git.
+- `app.py`, `demo.py`, and `evaluate_llm.py`: runnable entry points.
+
 ## Python setup on macOS or Linux
 
 ```bash
@@ -194,8 +205,8 @@ It executes only the explicitly requested actions.
 ## Tool interface
 
 ```python
-from metrology.data import load_data
-from metrology.tools import execute_tool, get_tool_definitions
+from metrology.data_loader import load_data
+from tooling.registry import execute_tool, get_tool_definitions
 
 df = load_data("data/data.csv")
 
@@ -219,8 +230,47 @@ Available tools:
 - `create_plot`
 
 `get_tool_definitions()` returns their names, descriptions, and Pydantic input
-schemas. `metrology.llm.get_ollama_tool_definitions()` converts the same schemas
-to Ollama's function-tool format; there is no duplicated prompt schema.
+schemas. `llm_adapter.tool_router.get_ollama_tool_definitions()` converts the
+same schemas to Ollama's function-tool format; there is no duplicated prompt
+schema.
+
+## Manual LLM evaluation
+
+Use [`evaluation/llm_evaluation_dataset.csv`](evaluation/llm_evaluation_dataset.csv)
+to record repeatable frontend acceptance tests for tool selection, arguments,
+selected SNs, results, rejection behavior, and latency. The companion
+[`evaluation/README.md`](evaluation/README.md) defines the columns, PASS/FAIL
+rules, and recommended metrics. Expected SN results are tied to the current
+`data/data.csv` and must be refreshed if the input dataset changes.
+
+After each natural-language request, expand `Last Evaluation Trace` to inspect
+the model, selected tool, normalized arguments, actual SNs, result or error,
+and total latency. The trace is stored in Streamlit session state so it remains
+visible after a module-selection request reruns the page.
+
+Validate the complete baseline without calling Ollama:
+
+```bash
+python evaluate_llm.py --validate-only
+```
+
+Run one case first:
+
+```bash
+python evaluate_llm.py --case-id SEL-001
+```
+
+Run all P0 cases, or repeat the complete dataset three times:
+
+```bash
+python evaluate_llm.py --priority P0
+python evaluate_llm.py --repeats 3
+```
+
+The evaluator prints progress and a PASS/FAIL/ERROR summary, then writes a
+timestamped UTF-8-BOM CSV under `evaluation/results/`. Use `--category`,
+`--case-id`, and `--output` to narrow the run or choose an output path. Add
+`--fail-on-failure` when a non-zero exit code is required for CI.
 
 ## Tests
 

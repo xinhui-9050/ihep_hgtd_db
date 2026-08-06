@@ -9,16 +9,24 @@ LLM integration.
 
 ## Project Structure
 
-- `metrology/data.py`: CSV loading, required-column checks, and type conversion.
-- `metrology/query.py`: module lookup, filtering, ordering, and selection rules.
-- `metrology/analysis.py`: statistics, derived values, and deterministic checks.
-- `metrology/plots.py`: Matplotlib figure creation.
-- `metrology/schemas.py`: Pydantic input models for tool calls.
-- `metrology/tools.py`: tool registry, validation, and dispatch.
-- `metrology/llm.py`: Ollama configuration, tool selection, and guarded dispatch.
-- `metrology/fixed_requests.py`: fixed request-to-tool mapping without an LLM.
-- `metrology/presentation.py`: deterministic readable-text formatting.
+- `metrology/data_loader.py`: CSV loading, required-column checks, and type
+  conversion.
+- `metrology/module_query.py`: module lookup, filtering, ordering, and
+  selection rules.
+- `metrology/statistics.py`: deterministic dimension statistics.
+- `metrology/asic_metrics.py`: ASIC MF Edge derived values and specification
+  checks.
+- `metrology/loading.py`: deterministic loading-status classification.
+- `metrology/plotting.py`: Matplotlib figure creation.
+- `tooling/schemas.py`: Pydantic input models for tool calls.
+- `tooling/registry.py`: tool registry, validation, and dispatch.
+- `tooling/fixed_requests.py`: fixed request-to-tool mapping without an LLM.
+- `tooling/presentation.py`: deterministic readable-text formatting.
+- `llm_adapter/ollama_client.py`: local Ollama configuration and client.
+- `llm_adapter/tool_router.py`: tool selection and guarded dispatch.
+- `evaluation/runner.py`: evaluation loading, execution, scoring, and output.
 - `demo.py`: root command-line entry point.
+- `evaluate_llm.py`: root automated LLM evaluation entry point.
 - `app.py`: thin Streamlit frontend.
 - `tests/`: automated tests corresponding to the modules above.
 - `data/data.csv`: project data; do not edit it unless explicitly requested.
@@ -27,9 +35,10 @@ Do not move business calculations into `app.py`, `demo.py`, or an LLM prompt.
 Those layers may select inputs and display outputs, but must call the functions
 under `metrology/` for actual work.
 
-The frontend natural-language request path must call `metrology/llm.py`, then
-render the deterministic tool result through `metrology/presentation.py`.
-`metrology/fixed_requests.py` remains the deterministic no-LLM fallback and
+The frontend natural-language request path must call
+`llm_adapter/tool_router.py`, then render the deterministic tool result through
+`tooling/presentation.py`. `tooling/fixed_requests.py` remains the
+deterministic no-LLM fallback and
 must not be turned into a second natural-language parser. Do not add free-form
 parsing or hidden calculations directly to the frontend.
 
@@ -49,8 +58,8 @@ The Streamlit module selector has an agreed behavior that must be preserved:
 Example: numeric suffixes must appear as `8, 9, 10`, not `10, 8, 9`.
 
 Implement and reuse this rule through
-`sort_modules_by_serial_number()` in `metrology/query.py`. Do not duplicate the
-sorting logic in the frontend.
+`sort_modules_by_serial_number()` in `metrology/module_query.py`. Do not
+duplicate the sorting logic in the frontend.
 
 `search_modules()` has a separate responsibility: when the caller explicitly
 provides a list of module IDs, it must preserve the caller's requested order.
@@ -155,8 +164,19 @@ selects `module_dimensions`; only an explicit `直方图` or `histogram` selects
 
 The model is called only to select the tool and extract arguments. Do not send
 the numerical tool result back to the model in the current version. Use
-`presentation.py` for deterministic readable output and display plot figures
-directly.
+`tooling/presentation.py` for deterministic readable output and display plot
+figures directly.
+
+The Streamlit frontend must persist the latest natural-language evaluation
+trace in session state before a selection-triggered rerun. Display the request,
+model, tool, normalized arguments, actual module IDs, result or error, and total
+latency in `Last Evaluation Trace` so manual evaluation rows remain auditable.
+
+Automated evaluation must read the version-controlled baseline under
+`evaluation/`, normalize accepted arguments through the same Pydantic tool
+models, distinguish model failures from Ollama infrastructure errors, and
+write timestamped UTF-8-BOM result CSVs under ignored `evaluation/results/`.
+Do not overwrite the baseline dataset with run results.
 
 Ollama model files live outside the repository and must never be committed.
 

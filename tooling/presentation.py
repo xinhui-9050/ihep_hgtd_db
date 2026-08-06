@@ -1,6 +1,6 @@
 from typing import Any
 
-from .tools import ToolResult
+from .registry import ToolResult
 
 
 def _format_number(

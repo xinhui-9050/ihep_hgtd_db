@@ -1,12 +1,12 @@
 import pandas as pd
 import pytest
 
-from metrology.analysis import (
+from metrology.asic_metrics import (
     calculate_asic_mf_edge_metrics,
-    calculate_dimension_statistics,
     check_asic_mf_edge_spec,
-    classify_module_loading_status,
 )
+from metrology.loading import classify_module_loading_status
+from metrology.statistics import calculate_dimension_statistics
 
 
 def make_test_data() -> pd.DataFrame:

@@ -1,7 +1,7 @@
 import pandas as pd
 import pytest
 
-from metrology.query import (
+from metrology.module_query import (
     get_module_data,
     search_modules,
     select_module_serial_numbers,
