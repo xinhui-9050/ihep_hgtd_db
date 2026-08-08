@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 import pandas as pd
 
 from .asic_metrics import calculate_asic_mf_edge_metrics

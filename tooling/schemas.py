@@ -1,4 +1,4 @@
-from typing import Literal
+from typing import List, Literal, Optional, Union
 
 from pydantic import (
     BaseModel,
@@ -12,7 +12,7 @@ from pydantic import (
 class ModuleSelectionArguments(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    module_ids: list[str] = Field(
+    module_ids: List[str] = Field(
         min_length=1,
         description=(
             "Complete module serial numbers, preserving the requested order."
@@ -21,7 +21,7 @@ class ModuleSelectionArguments(BaseModel):
 
     @field_validator("module_ids")
     @classmethod
-    def validate_module_ids(cls, module_ids: list[str]) -> list[str]:
+    def validate_module_ids(cls, module_ids: List[str]) -> List[str]:
         normalized = [module_id.strip() for module_id in module_ids]
 
         if any(not module_id for module_id in normalized):
@@ -99,13 +99,13 @@ class ModuleFilterCondition(BaseModel):
             "the lower bound and upper_value as the upper bound."
         )
     )
-    value: str | float | bool | None = Field(
+    value: Optional[Union[str, float, bool]] = Field(
         default=None,
         description=(
             "Comparison value. Omit only for is_missing or is_not_missing."
         ),
     )
-    upper_value: str | float | None = Field(
+    upper_value: Optional[Union[str, float]] = Field(
         default=None,
         description="Inclusive upper bound used only by between.",
     )
@@ -153,20 +153,20 @@ class SelectModulesArguments(BaseModel):
             "numbers; all selects every module; conditions filters fields."
         )
     )
-    module_ids: list[str] = Field(
+    module_ids: List[str] = Field(
         default_factory=list,
         description=(
             "Exact complete serial numbers used only by serial_numbers."
         ),
     )
-    start_suffix: int | None = Field(
+    start_suffix: Optional[int] = Field(
         default=None,
         ge=0,
         description=(
             "Inclusive trailing SN number used only by serial_number_range."
         ),
     )
-    end_suffix: int | None = Field(
+    end_suffix: Optional[int] = Field(
         default=None,
         ge=0,
         description=(
@@ -175,7 +175,7 @@ class SelectModulesArguments(BaseModel):
             "start_suffix."
         ),
     )
-    conditions: list[ModuleFilterCondition] = Field(
+    conditions: List[ModuleFilterCondition] = Field(
         default_factory=list,
         description="Field conditions used only by conditions selection.",
     )
@@ -188,7 +188,7 @@ class SelectModulesArguments(BaseModel):
 
     @field_validator("module_ids")
     @classmethod
-    def validate_module_ids(cls, module_ids: list[str]) -> list[str]:
+    def validate_module_ids(cls, module_ids: List[str]) -> List[str]:
         normalized = [module_id.strip() for module_id in module_ids]
 
         if any(not module_id for module_id in normalized):

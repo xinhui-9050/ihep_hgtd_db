@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 from pathlib import Path
 from time import perf_counter
 
@@ -250,7 +252,7 @@ with measurements_tab:
     st.dataframe(
         measurements,
         hide_index=True,
-        width="stretch",
+        use_container_width=True,
     )
 
     st.subheader("Statistics")
@@ -265,7 +267,7 @@ with measurements_tab:
 
     st.dataframe(
         statistics_table,
-        width="stretch",
+        use_container_width=True,
     )
 
 
@@ -336,7 +338,7 @@ with status_tab:
                 if st.button(
                     serial_number,
                     key=f"status_{serial_number}",
-                    width="stretch",
+                    use_container_width=True,
                 ):
                     st.session_state["selected_status_sn"] = serial_number
 
@@ -354,7 +356,7 @@ with status_tab:
         st.caption(selected_status["STATUS"])
         st.dataframe(
             pd.DataFrame(selected_status["CHECKS"]).transpose(),
-            width="stretch",
+            use_container_width=True,
         )
 
 
