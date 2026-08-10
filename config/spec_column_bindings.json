@@ -1,0 +1,34 @@
+{
+  "schema_version": 1,
+  "bindings": {
+    "flex_overhang": {
+      "csv_columns": [
+        "MODULE_FLEX_OVERHANGS_SENSOR"
+      ]
+    },
+    "module_width": {
+      "csv_columns": [
+        "MODULE_WIDTH"
+      ]
+    },
+    "asic_mf_edge_mean": {
+      "csv_columns": [
+        "ASIC_MF_EDGE_OUTER_HV",
+        "ASIC_MF_EDGE_CENTER_HV",
+        "ASIC_MF_EDGE_OUTER_LV",
+        "ASIC_MF_EDGE_CENTER_LV"
+      ]
+    },
+    "rotation_angle": {
+      "csv_columns": [
+        "ROTATION_ANGLE_ASIC_MF_HV",
+        "ROTATION_ANGLE_ASIC_MF_LV"
+      ]
+    },
+    "center_distance": {
+      "csv_columns": [
+        "DISTANCE_CENTER_MF_HYBRIDS"
+      ]
+    }
+  }
+}

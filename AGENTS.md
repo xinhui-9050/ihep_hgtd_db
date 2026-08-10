@@ -17,11 +17,14 @@ LLM integration.
 - `metrology/asic_metrics.py`: ASIC MF Edge derived values and specification
   checks.
 - `metrology/loading.py`: deterministic loading-status classification.
+- `metrology/specifications.py`: loading-specification JSON loading and
+  validation.
 - `metrology/plotting.py`: Matplotlib figure creation.
 - `tooling/schemas.py`: Pydantic input models for tool calls.
 - `tooling/registry.py`: tool registry, validation, and dispatch.
 - `tooling/fixed_requests.py`: fixed request-to-tool mapping without an LLM.
 - `tooling/presentation.py`: deterministic readable-text formatting.
+- `tooling/trace.py`: JSON request-trace construction and persistence.
 - `llm_adapter/ollama_client.py`: local Ollama configuration and client.
 - `llm_adapter/tool_router.py`: tool selection and guarded dispatch.
 - `evaluation/runner.py`: evaluation loading, execution, scoring, and output.
@@ -29,6 +32,10 @@ LLM integration.
 - `evaluate_llm.py`: root automated LLM evaluation entry point.
 - `app.py`: thin Streamlit frontend.
 - `tests/`: automated tests corresponding to the modules above.
+- `config/loading_specs.json`: authoritative loading limits, units, and
+  boundary inclusivity.
+- `config/spec_column_bindings.json`: auditable mapping from loading-spec
+  names to the real CSV columns used by those checks.
 - `data/data.csv`: project data; do not edit it unless explicitly requested.
 
 Do not move business calculations into `app.py`, `demo.py`, or an LLM prompt.
@@ -96,6 +103,7 @@ Do not parse these requests directly in `app.py`.
 The current hard-indicator loading classification is:
 
 - Flex overhang is false.
+- Module width is within the inclusive range `[40.28, 40.53]` mm.
 - HV and LV ASIC-to-flex mean distances are each within `[2.0, 2.4]` mm.
 - Absolute HV and LV rotation angles are each `< 0.1` degrees.
 - Absolute flex-to-hybrid center distance is `< 0.1` mm.
@@ -103,7 +111,10 @@ The current hard-indicator loading classification is:
   fails.
 - Wire-bonding feasibility is intentionally not part of the current result.
 
-Do not change these rules without explicit confirmation.
+These values and boundary rules are stored in `config/loading_specs.json` and
+validated by `metrology/specifications.py`. `metrology/loading.py` must read
+that file rather than duplicate numerical limits in Python constants. Do not
+change these rules or the configuration schema without explicit confirmation.
 
 ## Tool Interface
 
@@ -179,6 +190,12 @@ write timestamped UTF-8-BOM result CSVs under ignored `evaluation/results/`.
 Do not overwrite the baseline dataset with run results.
 
 Ollama model files live outside the repository and must never be committed.
+
+Each submitted natural-language request must write one UTF-8 JSON trace under
+the ignored `logs/traces/` directory. The trace records `Query`, `Tool`,
+`Arguments`, `Data file`, `Spec version`, and the serializable deterministic
+`Result`. Plot figures must not be embedded in the JSON. Failed requests are
+recorded with null tool and arguments and an error result.
 
 ## Command-Line Behavior
 

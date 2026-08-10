@@ -1,15 +1,12 @@
 from __future__ import annotations
 
+from pathlib import Path
+
 import pandas as pd
 
 from .asic_metrics import calculate_asic_mf_edge_metrics
 from .module_query import search_modules
-
-
-ASIC_MF_EDGE_MEAN_MIN = 2.0
-ASIC_MF_EDGE_MEAN_MAX = 2.4
-MAX_ROTATION_ANGLE = 0.1
-MAX_CENTER_DISTANCE = 0.1
+from .specifications import load_loading_specs
 
 
 def _to_float_or_none(value: float) -> float | None:
@@ -29,10 +26,45 @@ def _combine_pass_results(results: list[bool | None]) -> bool | None:
     return True
 
 
+def _within_range(value: float, specification: dict[str, object]) -> bool:
+    minimum = float(specification["minimum"])
+    maximum = float(specification["maximum"])
+    minimum_pass = (
+        value >= minimum
+        if specification["minimum_inclusive"]
+        else value > minimum
+    )
+    maximum_pass = (
+        value <= maximum
+        if specification["maximum_inclusive"]
+        else value < maximum
+    )
+    return minimum_pass and maximum_pass
+
+
+def _within_absolute_limit(
+    value: float,
+    specification: dict[str, object],
+) -> bool:
+    maximum = float(specification["maximum_absolute"])
+
+    if specification["inclusive"]:
+        return abs(value) <= maximum
+
+    return abs(value) < maximum
+
+
 def classify_module_loading_status(
     df: pd.DataFrame,
     module_ids: list[str] | None = None,
+    specs_path: str | Path | None = None,
 ) -> dict[str, dict[str, object]]:
+    specifications = load_loading_specs(specs_path)["loading"]
+    flex_overhang_spec = specifications["flex_overhang"]
+    module_width_spec = specifications["module_width"]
+    mean_spec = specifications["asic_mf_edge_mean"]
+    rotation_spec = specifications["rotation_angle"]
+    center_distance_spec = specifications["center_distance"]
     metrics = calculate_asic_mf_edge_metrics(df, module_ids=module_ids)
     modules = search_modules(df, module_ids=module_ids)
     results = {}
@@ -46,7 +78,16 @@ def classify_module_loading_status(
             None if pd.isna(flex_overhang) else bool(flex_overhang)
         )
         flex_overhang_pass = (
-            None if flex_overhang_value is None else not flex_overhang_value
+            None
+            if flex_overhang_value is None
+            else flex_overhang_value == flex_overhang_spec["required_value"]
+        )
+
+        module_width = _to_float_or_none(module["MODULE_WIDTH"])
+        module_width_pass = (
+            None
+            if module_width is None
+            else _within_range(module_width, module_width_spec)
         )
 
         hv_mean = module_metrics["HV"]["MEAN"]
@@ -54,12 +95,12 @@ def classify_module_loading_status(
         hv_mean_pass = (
             None
             if hv_mean is None
-            else ASIC_MF_EDGE_MEAN_MIN <= hv_mean <= ASIC_MF_EDGE_MEAN_MAX
+            else _within_range(hv_mean, mean_spec)
         )
         lv_mean_pass = (
             None
             if lv_mean is None
-            else ASIC_MF_EDGE_MEAN_MIN <= lv_mean <= ASIC_MF_EDGE_MEAN_MAX
+            else _within_range(lv_mean, mean_spec)
         )
 
         hv_rotation = _to_float_or_none(module["ROTATION_ANGLE_ASIC_MF_HV"])
@@ -67,12 +108,12 @@ def classify_module_loading_status(
         hv_rotation_pass = (
             None
             if hv_rotation is None
-            else abs(hv_rotation) < MAX_ROTATION_ANGLE
+            else _within_absolute_limit(hv_rotation, rotation_spec)
         )
         lv_rotation_pass = (
             None
             if lv_rotation is None
-            else abs(lv_rotation) < MAX_ROTATION_ANGLE
+            else _within_absolute_limit(lv_rotation, rotation_spec)
         )
 
         center_distance = _to_float_or_none(
@@ -81,12 +122,13 @@ def classify_module_loading_status(
         center_distance_pass = (
             None
             if center_distance is None
-            else abs(center_distance) < MAX_CENTER_DISTANCE
+            else _within_absolute_limit(center_distance, center_distance_spec)
         )
 
         loading_pass = _combine_pass_results(
             [
                 flex_overhang_pass,
+                module_width_pass,
                 hv_mean_pass,
                 lv_mean_pass,
                 hv_rotation_pass,
@@ -111,31 +153,37 @@ def classify_module_loading_status(
                     "VALUE": flex_overhang_value,
                     "PASS": flex_overhang_pass,
                 },
+                "MODULE_WIDTH": {
+                    "VALUE": module_width,
+                    "MIN": module_width_spec["minimum"],
+                    "MAX": module_width_spec["maximum"],
+                    "PASS": module_width_pass,
+                },
                 "HV_MEAN": {
                     "VALUE": hv_mean,
-                    "MIN": ASIC_MF_EDGE_MEAN_MIN,
-                    "MAX": ASIC_MF_EDGE_MEAN_MAX,
+                    "MIN": mean_spec["minimum"],
+                    "MAX": mean_spec["maximum"],
                     "PASS": hv_mean_pass,
                 },
                 "LV_MEAN": {
                     "VALUE": lv_mean,
-                    "MIN": ASIC_MF_EDGE_MEAN_MIN,
-                    "MAX": ASIC_MF_EDGE_MEAN_MAX,
+                    "MIN": mean_spec["minimum"],
+                    "MAX": mean_spec["maximum"],
                     "PASS": lv_mean_pass,
                 },
                 "HV_ROTATION": {
                     "VALUE": hv_rotation,
-                    "MAX_ABS": MAX_ROTATION_ANGLE,
+                    "MAX_ABS": rotation_spec["maximum_absolute"],
                     "PASS": hv_rotation_pass,
                 },
                 "LV_ROTATION": {
                     "VALUE": lv_rotation,
-                    "MAX_ABS": MAX_ROTATION_ANGLE,
+                    "MAX_ABS": rotation_spec["maximum_absolute"],
                     "PASS": lv_rotation_pass,
                 },
                 "CENTER_DISTANCE": {
                     "VALUE": center_distance,
-                    "MAX_ABS": MAX_CENTER_DISTANCE,
+                    "MAX_ABS": center_distance_spec["maximum_absolute"],
                     "PASS": center_distance_pass,
                 },
             },

@@ -1,0 +1,33 @@
+{
+  "schema_version": 1,
+  "spec_version": "v0.1",
+  "loading": {
+    "flex_overhang": {
+      "required_value": false
+    },
+    "module_width": {
+      "unit": "mm",
+      "minimum": 40.28,
+      "maximum": 40.53,
+      "minimum_inclusive": true,
+      "maximum_inclusive": true
+    },
+    "asic_mf_edge_mean": {
+      "unit": "mm",
+      "minimum": 2.0,
+      "maximum": 2.4,
+      "minimum_inclusive": true,
+      "maximum_inclusive": true
+    },
+    "rotation_angle": {
+      "unit": "degree",
+      "maximum_absolute": 0.1,
+      "inclusive": false
+    },
+    "center_distance": {
+      "unit": "mm",
+      "maximum_absolute": 0.1,
+      "inclusive": false
+    }
+  }
+}

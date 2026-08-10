@@ -6,3 +6,5 @@ __pycache__/
 *.png
 evaluation/results/
 output/pdf/
+AGENT_WEB_CLI.md
+logs/

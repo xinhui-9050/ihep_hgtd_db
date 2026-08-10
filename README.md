@@ -23,13 +23,53 @@ status. It is only an intent and argument adapter.
 The code is separated by responsibility:
 
 - `metrology/`: deterministic loading, query, statistics, ASIC metrics,
-  loading status, and plotting.
+  loading status, specification loading, and plotting.
+- `config/loading_specs.json`: version-controlled loading limits, units, and
+  inclusive or exclusive boundary definitions.
+- `config/spec_column_bindings.json`: version-controlled mapping from each
+  loading-spec name to its source CSV columns.
 - `tooling/`: Pydantic tool schemas, registry, dispatch, fixed requests, and
   readable result formatting.
 - `llm_adapter/`: Ollama configuration and natural-language tool routing.
 - `evaluation/`: version-controlled evaluation baseline and automated runner;
   generated files under `evaluation/results/` are ignored by Git.
 - `app.py`, `demo.py`, and `evaluate_llm.py`: runnable entry points.
+
+## Loading specifications
+
+`config/loading_specs.json` is the authoritative source for the hard-indicator
+loading classification. It records the required flex-overhang value, ASIC MF
+Edge mean range, module-width range, maximum absolute rotation, maximum
+absolute center distance, units, and whether each numerical boundary is
+inclusive. The default rules are `[40.28, 40.53]` mm for module width,
+`[2.0, 2.4]` mm for both mean distances, `< 0.1` degree for both rotations,
+and `< 0.1` mm for the center distance.
+
+`metrology/specifications.py` validates the JSON before any module is
+classified. Missing fields, unsupported units, invalid types, and inconsistent
+ranges raise an error instead of silently changing a loading decision.
+
+`spec_column_bindings.json` makes the data provenance of each loading rule
+explicit. In particular, `asic_mf_edge_mean` binds to the four HV/LV OUTER and
+CENTER source columns used to calculate the two deterministic means. The app
+validates these bindings against the loaded CSV before accepting requests.
+
+## Request traces
+
+Every submitted natural-language request writes one UTF-8 JSON file under
+`logs/traces/`. Runtime trace files are ignored by Git. Each trace contains:
+
+- `Query`
+- `Tool`
+- `Arguments`
+- `Data file`
+- `Spec version`
+- `Result`
+
+Successful traces store `ToolResult.to_llm_payload()`, so plot figures are not
+embedded in JSON. Rejected or failed requests store a null tool and arguments
+plus the error in `Result`. The `Last Evaluation Trace` panel shows the path of
+the persisted trace file.
 
 ## Python setup on macOS or Linux
 

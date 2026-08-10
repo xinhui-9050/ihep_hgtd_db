@@ -1,3 +1,5 @@
+import json
+
 import pandas as pd
 import pytest
 
@@ -6,6 +8,7 @@ from metrology.asic_metrics import (
     check_asic_mf_edge_spec,
 )
 from metrology.loading import classify_module_loading_status
+from metrology.specifications import load_loading_specs
 from metrology.statistics import calculate_dimension_statistics
 
 
@@ -88,3 +91,77 @@ def test_classify_module_loading_status():
     assert result["M002"]["CHECKS"]["FLEX_OVERHANG"]["PASS"] is False
     assert result["M003"]["STATUS"] == "NOT_GOOD_FOR_LOADING"
     assert result["M003"]["CHECKS"]["HV_ROTATION"]["PASS"] is False
+
+
+@pytest.mark.parametrize("module_width", [40.28, 40.53])
+def test_loading_status_accepts_module_width_boundaries(module_width):
+    data = make_test_data()
+    data.loc[data["SERIAL_NUMBER"] == "M001", "MODULE_WIDTH"] = module_width
+
+    result = classify_module_loading_status(data, module_ids=["M001"])
+
+    assert result["M001"]["STATUS"] == "GOOD_FOR_LOADING"
+    assert result["M001"]["CHECKS"]["MODULE_WIDTH"] == {
+        "VALUE": module_width,
+        "MIN": 40.28,
+        "MAX": 40.53,
+        "PASS": True,
+    }
+
+
+@pytest.mark.parametrize("module_width", [40.279, 40.531])
+def test_loading_status_rejects_module_width_outside_range(module_width):
+    data = make_test_data()
+    data.loc[data["SERIAL_NUMBER"] == "M001", "MODULE_WIDTH"] = module_width
+
+    result = classify_module_loading_status(data, module_ids=["M001"])
+
+    assert result["M001"]["STATUS"] == "NOT_GOOD_FOR_LOADING"
+    assert result["M001"]["CHECKS"]["MODULE_WIDTH"]["PASS"] is False
+
+
+def test_missing_module_width_produces_unknown_without_other_failure():
+    data = make_test_data()
+    data.loc[data["SERIAL_NUMBER"] == "M001", "MODULE_WIDTH"] = float("nan")
+
+    result = classify_module_loading_status(data, module_ids=["M001"])
+
+    assert result["M001"]["STATUS"] == "UNKNOWN"
+    assert result["M001"]["PASS"] is None
+    assert result["M001"]["CHECKS"]["MODULE_WIDTH"] == {
+        "VALUE": None,
+        "MIN": 40.28,
+        "MAX": 40.53,
+        "PASS": None,
+    }
+
+
+def test_missing_module_width_does_not_hide_other_failure():
+    data = make_test_data()
+    data.loc[data["SERIAL_NUMBER"] == "M002", "MODULE_WIDTH"] = float("nan")
+
+    result = classify_module_loading_status(data, module_ids=["M002"])
+
+    assert result["M002"]["STATUS"] == "NOT_GOOD_FOR_LOADING"
+    assert result["M002"]["CHECKS"]["MODULE_WIDTH"]["PASS"] is None
+    assert result["M002"]["CHECKS"]["FLEX_OVERHANG"]["PASS"] is False
+
+
+def test_loading_status_uses_external_specs(tmp_path):
+    specifications = load_loading_specs()
+    specifications["loading"]["rotation_angle"]["maximum_absolute"] = 0.11
+    path = tmp_path / "loading_specs.json"
+    path.write_text(json.dumps(specifications), encoding="utf-8")
+
+    result = classify_module_loading_status(
+        make_test_data(),
+        module_ids=["M003"],
+        specs_path=path,
+    )
+
+    assert result["M003"]["STATUS"] == "GOOD_FOR_LOADING"
+    assert result["M003"]["CHECKS"]["HV_ROTATION"] == {
+        "VALUE": 0.1,
+        "MAX_ABS": 0.11,
+        "PASS": True,
+    }

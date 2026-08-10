@@ -23,11 +23,23 @@ from metrology.plotting import (
     plot_dimension_histograms,
     plot_module_dimensions,
 )
+from metrology.specifications import (
+    load_loading_specs,
+    load_spec_column_bindings,
+)
 from metrology.statistics import calculate_dimension_statistics
 from tooling.presentation import format_tool_result
+from tooling.trace import (
+    TraceWriteError,
+    build_request_trace,
+    write_request_trace,
+)
 
 
-DATA_PATH = Path(__file__).parent / "data" / "data.csv"
+ROOT = Path(__file__).parent
+DATA_PATH = ROOT / "data" / "data.csv"
+TRACE_OUTPUT_DIRECTORY = ROOT / "logs" / "traces"
+TRACE_DATA_FILE = DATA_PATH.relative_to(ROOT).as_posix()
 
 
 st.set_page_config(
@@ -69,10 +81,35 @@ def build_asic_metrics_table(
     return pd.DataFrame(rows)
 
 
+def persist_request_trace(
+    *,
+    query: str,
+    tool: str | None,
+    arguments: dict[str, object] | None,
+    spec_version: str,
+    result: dict[str, object],
+) -> str:
+    trace = build_request_trace(
+        query=query,
+        tool=tool,
+        arguments=arguments,
+        data_file=TRACE_DATA_FILE,
+        spec_version=spec_version,
+        result=result,
+    )
+    path = write_request_trace(trace, TRACE_OUTPUT_DIRECTORY)
+    return path.relative_to(ROOT).as_posix()
+
+
 try:
     df = load_cached_data(
         str(DATA_PATH),
         DATA_PATH.stat().st_mtime,
+    )
+    loading_specifications = load_loading_specs()
+    load_spec_column_bindings(
+        spec_names=loading_specifications["loading"],
+        csv_columns=df.columns,
     )
 except (FileNotFoundError, ValueError) as error:
     st.error(str(error))
@@ -163,6 +200,19 @@ with request_tab:
             if execution.tool_call.name == "select_modules":
                 actual_module_ids = execution.tool_result.data["module_ids"]
 
+            trace_file = None
+
+            try:
+                trace_file = persist_request_trace(
+                    query=request_text,
+                    tool=execution.tool_call.name,
+                    arguments=execution.tool_call.arguments,
+                    spec_version=loading_specifications["spec_version"],
+                    result=execution.tool_result.to_llm_payload(),
+                )
+            except TraceWriteError as trace_error:
+                st.error(str(trace_error))
+
             st.session_state["last_evaluation_trace"] = {
                 "request": request_text.strip(),
                 "model": model_name,
@@ -171,6 +221,7 @@ with request_tab:
                 "actual_arguments": execution.tool_call.arguments,
                 "actual_module_ids": actual_module_ids,
                 "actual_result_or_error": result_text,
+                "trace_file": trace_file,
                 "latency_seconds": round(
                     perf_counter() - started_at,
                     3,
@@ -196,6 +247,19 @@ with request_tab:
                 )
 
         except (LLMRequestError, ValueError) as error:
+            trace_file = None
+
+            try:
+                trace_file = persist_request_trace(
+                    query=request_text,
+                    tool=None,
+                    arguments=None,
+                    spec_version=loading_specifications["spec_version"],
+                    result={"error": str(error)},
+                )
+            except TraceWriteError as trace_error:
+                st.error(str(trace_error))
+
             st.session_state["last_evaluation_trace"] = {
                 "request": request_text.strip(),
                 "model": model_name,
@@ -204,6 +268,7 @@ with request_tab:
                 "actual_arguments": None,
                 "actual_module_ids": list(selected_serial_numbers),
                 "actual_result_or_error": str(error),
+                "trace_file": trace_file,
                 "latency_seconds": round(
                     perf_counter() - started_at,
                     3,

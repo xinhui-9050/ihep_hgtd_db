@@ -20,7 +20,7 @@ def sample_df():
             "SERIAL_NUMBER": ["M001", "M002", "M003"],
             "BATCH": ["B1", "B1", "B2"],
             "MODULE_LENGTH": [40.0, 40.2, 39.8],
-            "MODULE_WIDTH": [20.0, 20.1, 19.9],
+            "MODULE_WIDTH": [40.40, 40.42, 40.44],
             "ASIC_MF_EDGE_OUTER_HV": [2.1, 2.2, 2.3],
             "ASIC_MF_EDGE_CENTER_HV": [2.0, 2.1, 2.2],
             "ASIC_MF_EDGE_OUTER_LV": [2.3, 2.4, 2.5],
