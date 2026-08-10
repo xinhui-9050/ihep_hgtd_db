@@ -354,6 +354,169 @@ def test_run_selection_request_executes_condition_filter():
     assert execution.tool_result.data["module_ids"] == ["M002"]
 
 
+def test_explicit_or_forces_any_condition_match():
+    client = FakeClient(
+        make_response(
+            [
+                make_tool_call(
+                    "select_modules",
+                    {
+                        "selection_type": "conditions",
+                        "conditions": [
+                            {
+                                "field": "BATCH",
+                                "operator": "eq",
+                                "value": "1",
+                            }
+                        ],
+                        "condition_match": "all",
+                    },
+                )
+            ]
+        )
+    )
+
+    tool_call = select_tool_call(
+        "选择BATCH为1或者BATCH为4的模块",
+        [],
+        available_module_ids=["M001", "M002"],
+        client=client,
+        config=OllamaConfig(),
+    )
+
+    assert tool_call.arguments["condition_match"] == "any"
+    assert tool_call.arguments["conditions"] == [
+        {
+            "field": "BATCH",
+            "operator": "eq",
+            "value": "1",
+            "upper_value": None,
+        },
+        {
+            "field": "BATCH",
+            "operator": "eq",
+            "value": "4",
+            "upper_value": None,
+        },
+    ]
+
+
+def test_split_between_conditions_are_merged():
+    client = FakeClient(
+        make_response(
+            [
+                make_tool_call(
+                    "select_modules",
+                    {
+                        "selection_type": "conditions",
+                        "conditions": [
+                            {
+                                "field": "ASIC_MF_EDGE_HV_MEAN",
+                                "operator": "between",
+                                "value": 2.1,
+                            },
+                            {
+                                "field": "ASIC_MF_EDGE_HV_MEAN",
+                                "operator": "between",
+                                "upper_value": 2.2,
+                            },
+                        ],
+                        "condition_match": "all",
+                    },
+                )
+            ]
+        )
+    )
+
+    tool_call = select_tool_call(
+        "选择ASIC MF Edge HV平均值在2.1到2.2 mm之间的模块",
+        [],
+        available_module_ids=["M001", "M002"],
+        client=client,
+        config=OllamaConfig(),
+    )
+
+    assert tool_call.arguments["conditions"] == [
+        {
+            "field": "ASIC_MF_EDGE_HV_MEAN",
+            "operator": "between",
+            "value": 2.1,
+            "upper_value": 2.2,
+        }
+    ]
+
+
+@pytest.mark.parametrize(
+    ("request_text", "selected_module_ids"),
+    [
+        ("选择20-23号模块并画长宽图", []),
+        ("查看数据并画直方图", ["M001", "M002"]),
+    ],
+)
+def test_compound_actions_are_rejected_before_model(
+    request_text,
+    selected_module_ids,
+):
+    client = FakeClient()
+
+    with pytest.raises(LLMRequestError, match="只允许调用一个工具"):
+        select_tool_call(
+            request_text,
+            selected_module_ids,
+            available_module_ids=["M001", "M002"],
+            client=client,
+            config=OllamaConfig(),
+        )
+
+    assert client.calls == []
+
+
+def test_vague_numeric_filter_is_rejected_before_model():
+    client = FakeClient()
+
+    with pytest.raises(LLMRequestError, match="必须提供明确阈值"):
+        select_tool_call(
+            "选择长度很好的模块",
+            [],
+            available_module_ids=["M001", "M002"],
+            client=client,
+            config=OllamaConfig(),
+        )
+
+    assert client.calls == []
+
+
+def test_model_cannot_invent_numeric_filter_value():
+    client = FakeClient(
+        make_response(
+            [
+                make_tool_call(
+                    "select_modules",
+                    {
+                        "selection_type": "conditions",
+                        "conditions": [
+                            {
+                                "field": "MODULE_LENGTH",
+                                "operator": "gt",
+                                "value": 100.0,
+                            }
+                        ],
+                    },
+                )
+            ]
+        )
+    )
+
+    with pytest.raises(LLMRequestError, match="用户未提供的数值"):
+        select_tool_call(
+            "选择长度大于22.31的模块",
+            [],
+            available_module_ids=["M001", "M002"],
+            client=client,
+            config=OllamaConfig(),
+        )
+
+
 def test_connection_error_is_wrapped():
     client = FakeClient(error=ConnectionError("unavailable"))
 

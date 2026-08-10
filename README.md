@@ -221,6 +221,12 @@ numbers. Conditional selection supports CSV columns and the derived
 `ASIC_MF_EDGE_LV_MEAN`, `ASIC_MF_EDGE_LV_DIFFERENCE`, and `LOADING_STATUS`
 fields. Multiple conditions use AND by default; explicit alternatives use OR.
 
+The router rejects explicit multi-action requests instead of executing only
+one action. Numeric filters must include their threshold in the user request;
+model-generated numbers are not accepted. A deterministic guard also preserves
+explicit OR semantics and repairs narrowly defined tool-argument formatting
+errors without inventing fields or values.
+
 After selection, the selected SN list remains an allowlist for data,
 statistics, and plot tools. One request may call exactly one tool; split a
 selection-and-plot, data-and-plot, or other multi-action request into separate

@@ -169,6 +169,15 @@ filters may use real CSV columns and the deterministic derived ASIC MF Edge
 mean/difference and `LOADING_STATUS` fields. Multiple conditions default to
 logical AND; use logical OR only when the user explicitly asks for alternatives.
 
+The tool router must deterministically reject requests that explicitly combine
+multiple tool actions and numeric filters that omit a threshold. Numeric
+condition values returned by the model must be grounded in numbers present in
+the request. For condition selection, explicit OR language controls
+`condition_match`, and narrowly defined normalization may repair split
+`between` bounds or restore a repeated same-field equality value only when the
+field and every value are explicit in the request. These guards must never
+invent a field, value, limit, or calculation.
+
 Preserve the agreed Chinese plot semantics: `长宽分布` or `每个模块的长宽`
 selects `module_dimensions`; only an explicit `直方图` or `histogram` selects
 `dimension_histograms`.
