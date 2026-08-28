@@ -52,9 +52,18 @@ def _require_string(value: object, location: str) -> str:
     return value
 
 
-def _require_schema_version(value: object, location: str) -> int:
-    if isinstance(value, bool) or not isinstance(value, int) or value != 1:
-        raise ValueError(f"{location} must be integer 1")
+def _require_schema_version(
+    value: object,
+    location: str,
+    *,
+    expected: int = 1,
+) -> int:
+    if (
+        isinstance(value, bool)
+        or not isinstance(value, int)
+        or value != expected
+    ):
+        raise ValueError(f"{location} must be integer {expected}")
 
     return value
 
@@ -96,17 +105,89 @@ def load_loading_specs(
     root = _require_mapping(document, "loading specifications")
     _require_keys(
         root,
-        {"schema_version", "spec_version", "loading"},
+        {
+            "schema_version",
+            "spec_version",
+            "source",
+            "photo_uploads",
+            "requirements",
+            "loading",
+        },
         "loading specifications",
     )
     schema_version = _require_schema_version(
         root["schema_version"],
         "loading specifications.schema_version",
+        expected=2,
     )
     spec_version = _require_string(
         root["spec_version"],
         "loading specifications.spec_version",
     )
+
+    source = _require_mapping(root["source"], "source")
+    _require_keys(
+        source,
+        {"title", "edms_document_id", "edms_version", "url", "scope"},
+        "source",
+    )
+    normalized_source = {
+        key: _require_string(value, f"source.{key}")
+        for key, value in source.items()
+    }
+
+    photo_uploads = _require_mapping(
+        root["photo_uploads"],
+        "photo_uploads",
+    )
+    _require_keys(
+        photo_uploads,
+        {"status", "required_photos"},
+        "photo_uploads",
+    )
+    photo_status = _require_string(
+        photo_uploads["status"],
+        "photo_uploads.status",
+    )
+    required_photos = photo_uploads["required_photos"]
+    if not isinstance(required_photos, list):
+        raise ValueError("photo_uploads.required_photos must be a list")
+
+    normalized_photos = [
+        _require_string(photo, "photo_uploads.required_photos")
+        for photo in required_photos
+    ]
+
+    requirements = _require_mapping(root["requirements"], "requirements")
+    _require_keys(
+        requirements,
+        {
+            "glue_spillage",
+            "module_dimensions",
+            "hybrids_to_flex_alignment",
+            "inter_sensor_gap",
+            "assembly_thickness",
+            "module_weight",
+            "wire_bond_tests",
+        },
+        "requirements",
+    )
+
+    for requirement_name, requirement in requirements.items():
+        requirement_mapping = _require_mapping(
+            requirement,
+            f"requirements.{requirement_name}",
+        )
+        if "acceptance" not in requirement_mapping:
+            raise ValueError(
+                f"requirements.{requirement_name} is missing fields: "
+                "['acceptance']"
+            )
+
+        _require_mapping(
+            requirement_mapping["acceptance"],
+            f"requirements.{requirement_name}.acceptance",
+        )
 
     loading = _require_mapping(root["loading"], "loading")
     _require_keys(
@@ -282,6 +363,12 @@ def load_loading_specs(
     return {
         "schema_version": schema_version,
         "spec_version": spec_version,
+        "source": normalized_source,
+        "photo_uploads": {
+            "status": photo_status,
+            "required_photos": normalized_photos,
+        },
+        "requirements": requirements,
         "loading": {
             "flex_overhang": {
                 "required_value": required_overhang_value,

@@ -1,5 +1,19 @@
-from tooling.presentation import format_tool_result
+import pytest
+
+from tooling.presentation import format_pass_indicator, format_tool_result
 from tooling.registry import ToolResult
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [
+        (True, "✅"),
+        (False, "❌"),
+        (None, ""),
+    ],
+)
+def test_format_pass_indicator(value, expected):
+    assert format_pass_indicator(value) == expected
 
 
 def test_format_module_data():

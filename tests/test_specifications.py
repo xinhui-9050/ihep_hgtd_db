@@ -13,8 +13,22 @@ def test_load_default_loading_specs():
     specifications = load_loading_specs()
     loading = specifications["loading"]
 
-    assert specifications["schema_version"] == 1
-    assert specifications["spec_version"] == "v0.1"
+    assert specifications["schema_version"] == 2
+    assert specifications["spec_version"] == "v0.2"
+    assert specifications["source"]["edms_document_id"] == "2061517"
+    assert specifications["photo_uploads"] == {
+        "status": "not_specified_in_provided_text",
+        "required_photos": [],
+    }
+    assert set(specifications["requirements"]) == {
+        "glue_spillage",
+        "module_dimensions",
+        "hybrids_to_flex_alignment",
+        "inter_sensor_gap",
+        "assembly_thickness",
+        "module_weight",
+        "wire_bond_tests",
+    }
     assert loading["flex_overhang"]["required_value"] is False
     assert loading["module_width"] == {
         "unit": "mm",
@@ -78,8 +92,37 @@ def test_reject_boolean_loading_schema_version(tmp_path):
     path = tmp_path / "loading_specs.json"
     path.write_text(json.dumps(specifications), encoding="utf-8")
 
-    with pytest.raises(ValueError, match="must be integer 1"):
+    with pytest.raises(ValueError, match="must be integer 2"):
         load_loading_specs(path)
+
+
+def test_load_full_acceptance_requirements():
+    requirements = load_loading_specs()["requirements"]
+
+    assert requirements["glue_spillage"]["acceptance"][
+        "good_for_loading"
+    ]["all"] == [
+        {"field": "glue_wb", "operator": "eq", "value": False},
+        {"field": "glue_side", "operator": "eq", "value": False},
+        {"field": "glue_hv", "operator": "eq", "value": False},
+    ]
+    sensor_gap = requirements["inter_sensor_gap"]["acceptance"]
+    assert sensor_gap["good_for_loading"]["minimum_sensor_gap"] == {
+        "unit": "um",
+        "minimum": 50,
+        "minimum_inclusive": False,
+    }
+    assert sensor_gap["good_for_loading"]["average_sensor_gap"][
+        "boundary_inclusivity"
+    ] == "not_specified_in_provided_text"
+    thickness = requirements["assembly_thickness"]["acceptance"]
+    assert thickness["good_for_loading"]["minimum"] == 1.635
+    assert thickness["good_for_loading"]["maximum"] == 1.815
+    pull_force = requirements["wire_bond_tests"]["acceptance"][
+        "good_for_loading"
+    ]["pull_force"]
+    assert pull_force["minimum"] == 8
+    assert pull_force["minimum_inclusive"] is True
 
 
 def test_load_spec_column_bindings_against_specs_and_real_csv():

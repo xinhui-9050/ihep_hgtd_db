@@ -1,6 +1,308 @@
 {
-  "schema_version": 1,
-  "spec_version": "v0.1",
+  "schema_version": 2,
+  "spec_version": "v0.2",
+  "source": {
+    "title": "HGTD Module Technical Drawing",
+    "edms_document_id": "2061517",
+    "edms_version": "1",
+    "url": "https://edms.cern.ch/ui/file/2061517/1/HGTD-module_15x15_flexnobent_G1.pdf",
+    "scope": "All geometrical requirements refer to this drawing."
+  },
+  "photo_uploads": {
+    "status": "not_specified_in_provided_text",
+    "required_photos": []
+  },
+  "requirements": {
+    "glue_spillage": {
+      "visual_inspection": {
+        "glue_wb": {
+          "csv_column": "GLUE_WB",
+          "set_true_if": "Glue touches the ASIC wire-bonding pads."
+        },
+        "glue_side": {
+          "csv_column": "GLUE_SIDE",
+          "set_true_if": "Glue spills outside the module envelope."
+        },
+        "glue_hv": {
+          "csv_column": "GLUE_HV",
+          "set_true_if": "Glue at a module-flex HV hole prevents wire attachment at the center of the hole."
+        }
+      },
+      "acceptance": {
+        "good_for_loading": {
+          "all": [
+            {"field": "glue_wb", "operator": "eq", "value": false},
+            {"field": "glue_side", "operator": "eq", "value": false},
+            {"field": "glue_hv", "operator": "eq", "value": false}
+          ]
+        },
+        "good_as_spare": {
+          "all": [
+            {"field": "glue_wb", "operator": "eq", "value": false},
+            {"field": "glue_hv", "operator": "eq", "value": false}
+          ],
+          "note": "glue_side may be either false or true."
+        },
+        "bad": {
+          "any": [
+            {"field": "glue_wb", "operator": "eq", "value": true},
+            {"field": "glue_hv", "operator": "eq", "value": true}
+          ]
+        }
+      }
+    },
+    "module_dimensions": {
+      "measurements": {
+        "precision_order": {"value": 10, "unit": "um"},
+        "width": {
+          "csv_column": "MODULE_WIDTH",
+          "unit": "mm",
+          "definition": "Direction parallel to the wire bonding, along the WIRE BONDS and CONNECTOR sides."
+        },
+        "length": {
+          "csv_column": "MODULE_LENGTH",
+          "unit": "mm",
+          "definition": "Direction perpendicular to the wire bonding, along the HIGH VOLTAGE and LOW VOLTAGE sides."
+        }
+      },
+      "acceptance": {
+        "length": {
+          "requirement": "none",
+          "note": "The module length is by definition the ASIC length measured beforehand in the hybrids."
+        },
+        "good_for_loading": {
+          "width": {
+            "unit": "mm",
+            "minimum": 40.28,
+            "maximum": 40.53,
+            "minimum_inclusive": true,
+            "maximum_inclusive": true
+          }
+        },
+        "good_as_spare": {"always": true}
+      }
+    },
+    "hybrids_to_flex_alignment": {
+      "visual_inspection": {
+        "flex_overhang": {
+          "csv_column": "MODULE_FLEX_OVERHANGS_SENSOR",
+          "set_true_if": "The module flex overhangs the sensor at any edge."
+        }
+      },
+      "measurements": {
+        "precision_order": {"value": 10, "unit": "um"},
+        "asic_edge_to_module_flex_edge": {
+          "unit": "mm",
+          "raw_csv_columns": [
+            "ASIC_MF_EDGE_OUTER_HV",
+            "ASIC_MF_EDGE_CENTER_HV",
+            "ASIC_MF_EDGE_OUTER_LV",
+            "ASIC_MF_EDGE_CENTER_LV"
+          ],
+          "method": "Measure close to the outer edge and close to the center of each ASIC.",
+          "derived_values": {
+            "hv_average": "mean(ASIC_MF_EDGE_OUTER_HV, ASIC_MF_EDGE_CENTER_HV)",
+            "lv_average": "mean(ASIC_MF_EDGE_OUTER_LV, ASIC_MF_EDGE_CENTER_LV)"
+          }
+        },
+        "rotation_angle": {
+          "unit": "degree",
+          "csv_columns": [
+            "ROTATION_ANGLE_ASIC_MF_HV",
+            "ROTATION_ANGLE_ASIC_MF_LV"
+          ]
+        },
+        "center_distance": {
+          "unit": "mm",
+          "csv_column": "DISTANCE_CENTER_MF_HYBRIDS",
+          "definition": "Distance between the center of the module flex and the center axis of the two hybrids, defined as the center of the hybrid gap."
+        }
+      },
+      "acceptance": {
+        "good_for_loading": {
+          "flex_overhang_required_value": false,
+          "asic_edge_average": {
+            "unit": "mm",
+            "minimum": 2.0,
+            "maximum": 2.4,
+            "minimum_inclusive": true,
+            "maximum_inclusive": true,
+            "applies_to": ["hv_average", "lv_average"]
+          },
+          "rotation_angle": {
+            "unit": "degree",
+            "maximum_absolute": 0.1,
+            "inclusive": false,
+            "applies_to": ["HV", "LV"]
+          },
+          "center_distance": {
+            "unit": "mm",
+            "maximum_absolute": 0.1,
+            "inclusive": false
+          }
+        },
+        "good_as_spare": {
+          "condition": "wire_bonding_feasible",
+          "condition_source": "not_specified_in_provided_text"
+        },
+        "bad": {
+          "condition": "wire_bonding_not_feasible",
+          "condition_source": "not_specified_in_provided_text"
+        }
+      }
+    },
+    "inter_sensor_gap": {
+      "measurements": {
+        "precision_order": {"value": 10, "unit": "um"},
+        "raw_gaps": {
+          "unit": "um",
+          "csv_columns": [
+            "GAP_SENSORS_CONNECTOR_SIDE",
+            "GAP_SENSORS_WB_SIDE"
+          ]
+        },
+        "minimum_sensor_gap": {
+          "unit": "um",
+          "derived_value": "min(GAP_SENSORS_CONNECTOR_SIDE, GAP_SENSORS_WB_SIDE)"
+        },
+        "average_sensor_gap": {
+          "unit": "um",
+          "derived_value": "mean(GAP_SENSORS_CONNECTOR_SIDE, GAP_SENSORS_WB_SIDE)"
+        },
+        "rotation_between_sensors": {
+          "unit": "degree",
+          "csv_column": "ROTATION_ANGLE_SENSORS"
+        }
+      },
+      "acceptance": {
+        "good_for_loading": {
+          "minimum_sensor_gap": {
+            "unit": "um",
+            "minimum": 50,
+            "minimum_inclusive": false
+          },
+          "average_sensor_gap": {
+            "unit": "um",
+            "minimum": 50,
+            "maximum": 200,
+            "minimum_inclusive": null,
+            "maximum_inclusive": null,
+            "boundary_inclusivity": "not_specified_in_provided_text"
+          },
+          "rotation_between_sensors": {
+            "unit": "degree",
+            "maximum_absolute": 0.1,
+            "inclusive": false
+          }
+        },
+        "good_as_spare": {
+          "minimum_sensor_gap": {
+            "unit": "um",
+            "minimum": 50,
+            "minimum_inclusive": false
+          }
+        },
+        "bad": {
+          "minimum_sensor_gap": {
+            "unit": "um",
+            "maximum": 50,
+            "maximum_inclusive": false
+          }
+        },
+        "unresolved_boundary": "The provided text does not classify a minimum sensor gap exactly equal to 50 um."
+      }
+    },
+    "assembly_thickness": {
+      "measurements": {
+        "precision_order": {"value": 10, "unit": "um"},
+        "unit": "mm",
+        "csv_columns": [
+          "THICKNESS_HV_C",
+          "THICKNESS_HV_WB",
+          "THICKNESS_LV_C",
+          "THICKNESS_LV_WB"
+        ],
+        "locations": ["HV_C", "HV_WB", "LV_C", "LV_WB"]
+      },
+      "acceptance": {
+        "good_for_loading": {
+          "applies_to_all_measurements": true,
+          "unit": "mm",
+          "minimum": 1.635,
+          "maximum": 1.815,
+          "minimum_inclusive": null,
+          "maximum_inclusive": null,
+          "boundary_inclusivity": "not_specified_in_provided_text",
+          "note": "To be updated with the new module-flex tolerance."
+        },
+        "good_as_spare": {"always": true}
+      }
+    },
+    "module_weight": {
+      "measurements": {
+        "module_weight": {
+          "csv_column": "MODULE_WEIGHT",
+          "unit": "mg",
+          "precision": {"value": 1, "unit": "mg"}
+        },
+        "glue_weight": {
+          "unit": "mg",
+          "derived_value": "module_weight - hybrid_parts_weight - module_flex_weight",
+          "component_weight_sources": "not_specified_in_provided_text"
+        }
+      },
+      "acceptance": {
+        "good_for_loading": {
+          "glue_weight": {
+            "unit": "mg",
+            "minimum": 5,
+            "maximum": 15,
+            "minimum_inclusive": null,
+            "maximum_inclusive": null,
+            "boundary_inclusivity": "not_specified_in_provided_text"
+          }
+        },
+        "good_as_spare": {"always": true}
+      }
+    },
+    "wire_bond_tests": {
+      "visual_inspection": {
+        "wire_bonds_touch": {
+          "csv_column": "WB_TOUCH_EACH_OTHER",
+          "inspection_method": "Check under a microscope."
+        },
+        "wb_rework": {
+          "csv_column": "WB_REWORK",
+          "set_true_if": "Wire bonds touch each other and rework is performed."
+        },
+        "wb_failed": {
+          "csv_column": "WB_FAILED",
+          "set_true_if": "Wire bonds still touch after rework and no further rework is possible."
+        }
+      },
+      "measurements": {
+        "pull_test": {
+          "pad": "pad #1 (IN_PA_DUMMY)",
+          "unit": "g",
+          "csv_columns": ["PULL_TEST_ASIC_0", "PULL_TEST_ASIC_1"],
+          "applies_to": "each ASIC"
+        }
+      },
+      "acceptance": {
+        "good_for_loading": {
+          "wb_failed_required_value": false,
+          "pull_force": {
+            "unit": "g",
+            "minimum": 8,
+            "minimum_inclusive": true,
+            "applies_to_both_wires": true
+          }
+        },
+        "good_as_spare": {"wb_failed_required_value": false},
+        "bad": {"wb_failed_required_value": true}
+      }
+    }
+  },
   "loading": {
     "flex_overhang": {
       "required_value": false

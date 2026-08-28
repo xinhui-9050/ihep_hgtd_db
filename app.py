@@ -28,7 +28,7 @@ from metrology.specifications import (
     load_spec_column_bindings,
 )
 from metrology.statistics import calculate_dimension_statistics
-from tooling.presentation import format_tool_result
+from tooling.presentation import format_pass_indicator, format_tool_result
 from tooling.trace import (
     TraceWriteError,
     build_request_trace,
@@ -79,6 +79,19 @@ def build_asic_metrics_table(
         )
 
     return pd.DataFrame(rows)
+
+
+def build_loading_checks_table(
+    checks: dict[str, dict[str, object]],
+) -> pd.DataFrame:
+    display_checks = {
+        check_name: {
+            **check,
+            "PASS": format_pass_indicator(check.get("PASS")),
+        }
+        for check_name, check in checks.items()
+    }
+    return pd.DataFrame(display_checks).transpose()
 
 
 def persist_request_trace(
@@ -420,7 +433,7 @@ with status_tab:
         st.subheader(f"{selected_status_sn} checks")
         st.caption(selected_status["STATUS"])
         st.dataframe(
-            pd.DataFrame(selected_status["CHECKS"]).transpose(),
+            build_loading_checks_table(selected_status["CHECKS"]),
             use_container_width=True,
         )
 

@@ -5,6 +5,14 @@ from typing import Any
 from .registry import ToolResult
 
 
+def format_pass_indicator(value: bool | None) -> str:
+    if value is True:
+        return "✅"
+    if value is False:
+        return "❌"
+    return ""
+
+
 def _format_number(
     value: int | float | None,
     unit: str = "",
