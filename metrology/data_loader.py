@@ -39,6 +39,9 @@ def load_data(csv_path: str | Path) -> pd.DataFrame:
         "BATCH",
         "MODULE_LENGTH",
         "MODULE_WIDTH",
+        "GLUE_WB",
+        "GLUE_SIDE",
+        "GLUE_HV",
         "ASIC_MF_EDGE_OUTER_HV",
         "ASIC_MF_EDGE_CENTER_HV",
         "ASIC_MF_EDGE_OUTER_LV",
@@ -47,16 +50,36 @@ def load_data(csv_path: str | Path) -> pd.DataFrame:
         "ROTATION_ANGLE_ASIC_MF_HV",
         "ROTATION_ANGLE_ASIC_MF_LV",
         "DISTANCE_CENTER_MF_HYBRIDS",
+        "GAP_SENSORS_CONNECTOR_SIDE",
+        "GAP_SENSORS_WB_SIDE",
+        "ROTATION_ANGLE_SENSORS",
+        "THICKNESS_HV_C",
+        "THICKNESS_HV_WB",
+        "THICKNESS_LV_C",
+        "THICKNESS_LV_WB",
+        "MODULE_WEIGHT",
+        "WB_TOUCH_EACH_OTHER",
+        "WB_REWORK",
+        "WB_FAILED",
+        "PULL_TEST_ASIC_0",
+        "PULL_TEST_ASIC_1",
     }
     missing_columns = required_columns - set(df.columns)
 
     if missing_columns:
         raise ValueError(f"Missing necessary columns: {sorted(missing_columns)}")
 
+    for optional_column in ["ASIC_GAP", "GLUE_WEIGHT"]:
+        if optional_column not in df.columns:
+            df[optional_column] = pd.NA
+
     df["SERIAL_NUMBER"] = df["SERIAL_NUMBER"].astype("string")
     df["BATCH"] = df["BATCH"].astype("string")
     df["MODULE_LENGTH"] = pd.to_numeric(df["MODULE_LENGTH"])
     df["MODULE_WIDTH"] = pd.to_numeric(df["MODULE_WIDTH"])
+    df["GLUE_WB"] = _to_boolean(df["GLUE_WB"], "GLUE_WB")
+    df["GLUE_SIDE"] = _to_boolean(df["GLUE_SIDE"], "GLUE_SIDE")
+    df["GLUE_HV"] = _to_boolean(df["GLUE_HV"], "GLUE_HV")
     df["ASIC_MF_EDGE_OUTER_HV"] = pd.to_numeric(df["ASIC_MF_EDGE_OUTER_HV"])
     df["ASIC_MF_EDGE_CENTER_HV"] = pd.to_numeric(df["ASIC_MF_EDGE_CENTER_HV"])
     df["ASIC_MF_EDGE_OUTER_LV"] = pd.to_numeric(df["ASIC_MF_EDGE_OUTER_LV"])
@@ -74,5 +97,29 @@ def load_data(csv_path: str | Path) -> pd.DataFrame:
     df["DISTANCE_CENTER_MF_HYBRIDS"] = pd.to_numeric(
         df["DISTANCE_CENTER_MF_HYBRIDS"]
     )
+    df["ASIC_GAP"] = pd.to_numeric(df["ASIC_GAP"])
+    df["GAP_SENSORS_CONNECTOR_SIDE"] = pd.to_numeric(
+        df["GAP_SENSORS_CONNECTOR_SIDE"]
+    )
+    df["GAP_SENSORS_WB_SIDE"] = pd.to_numeric(
+        df["GAP_SENSORS_WB_SIDE"]
+    )
+    df["ROTATION_ANGLE_SENSORS"] = pd.to_numeric(
+        df["ROTATION_ANGLE_SENSORS"]
+    )
+    df["THICKNESS_HV_C"] = pd.to_numeric(df["THICKNESS_HV_C"])
+    df["THICKNESS_HV_WB"] = pd.to_numeric(df["THICKNESS_HV_WB"])
+    df["THICKNESS_LV_C"] = pd.to_numeric(df["THICKNESS_LV_C"])
+    df["THICKNESS_LV_WB"] = pd.to_numeric(df["THICKNESS_LV_WB"])
+    df["MODULE_WEIGHT"] = pd.to_numeric(df["MODULE_WEIGHT"])
+    df["GLUE_WEIGHT"] = pd.to_numeric(df["GLUE_WEIGHT"])
+    df["WB_TOUCH_EACH_OTHER"] = _to_boolean(
+        df["WB_TOUCH_EACH_OTHER"],
+        "WB_TOUCH_EACH_OTHER",
+    )
+    df["WB_REWORK"] = _to_boolean(df["WB_REWORK"], "WB_REWORK")
+    df["WB_FAILED"] = _to_boolean(df["WB_FAILED"], "WB_FAILED")
+    df["PULL_TEST_ASIC_0"] = pd.to_numeric(df["PULL_TEST_ASIC_0"])
+    df["PULL_TEST_ASIC_1"] = pd.to_numeric(df["PULL_TEST_ASIC_1"])
 
     return df

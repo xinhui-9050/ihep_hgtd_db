@@ -23,6 +23,13 @@ def test_app_renders_natural_language_request_after_module_selection():
     assert len(app.text_input) == 1
     assert app.text_input[0].label == "Request"
     assert "Run request" in [button.label for button in app.button]
+    assert [metric.label for metric in app.metric] == [
+        "Selected modules",
+        "Good for loading",
+        "Good as spare",
+        "Bad",
+        "Unknown",
+    ]
 
 
 def test_app_displays_persisted_evaluation_trace():

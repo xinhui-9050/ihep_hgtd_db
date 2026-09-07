@@ -1,6 +1,13 @@
 {
   "schema_version": 1,
   "bindings": {
+    "glue_spillage": {
+      "csv_columns": [
+        "GLUE_WB",
+        "GLUE_SIDE",
+        "GLUE_HV"
+      ]
+    },
     "flex_overhang": {
       "csv_columns": [
         "MODULE_FLEX_OVERHANGS_SENSOR"
@@ -9,6 +16,11 @@
     "module_width": {
       "csv_columns": [
         "MODULE_WIDTH"
+      ]
+    },
+    "module_length": {
+      "csv_columns": [
+        "MODULE_LENGTH"
       ]
     },
     "asic_mf_edge_mean": {
@@ -28,6 +40,48 @@
     "center_distance": {
       "csv_columns": [
         "DISTANCE_CENTER_MF_HYBRIDS"
+      ]
+    },
+    "asic_gap": {
+      "csv_columns": [
+        "ASIC_GAP"
+      ]
+    },
+    "minimum_sensor_gap": {
+      "csv_columns": [
+        "GAP_SENSORS_CONNECTOR_SIDE",
+        "GAP_SENSORS_WB_SIDE"
+      ]
+    },
+    "average_sensor_gap": {
+      "csv_columns": [
+        "GAP_SENSORS_CONNECTOR_SIDE",
+        "GAP_SENSORS_WB_SIDE"
+      ]
+    },
+    "sensor_rotation": {
+      "csv_columns": [
+        "ROTATION_ANGLE_SENSORS"
+      ]
+    },
+    "module_thickness": {
+      "csv_columns": [
+        "THICKNESS_HV_C",
+        "THICKNESS_HV_WB",
+        "THICKNESS_LV_C",
+        "THICKNESS_LV_WB"
+      ]
+    },
+    "glue_weight": {
+      "csv_columns": [
+        "GLUE_WEIGHT"
+      ]
+    },
+    "wire_bond": {
+      "csv_columns": [
+        "WB_FAILED",
+        "PULL_TEST_ASIC_0",
+        "PULL_TEST_ASIC_1"
       ]
     }
   }

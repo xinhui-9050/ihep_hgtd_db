@@ -110,8 +110,25 @@ def test_select_modules_by_raw_and_derived_conditions(sample_df):
 
 
 def test_select_modules_by_loading_status(sample_df):
+    data = sample_df.copy()
+    data["MODULE_LENGTH"] = [22.30, 22.31, 22.32]
+    data["GLUE_WB"] = False
+    data["GLUE_SIDE"] = False
+    data["GLUE_HV"] = False
+    data["ASIC_GAP"] = 350.0
+    data["GAP_SENSORS_CONNECTOR_SIDE"] = 100.0
+    data["GAP_SENSORS_WB_SIDE"] = 150.0
+    data["ROTATION_ANGLE_SENSORS"] = 0.01
+    data["THICKNESS_HV_C"] = 1.70
+    data["THICKNESS_HV_WB"] = 1.70
+    data["THICKNESS_LV_C"] = 1.70
+    data["THICKNESS_LV_WB"] = 1.70
+    data["GLUE_WEIGHT"] = 10.0
+    data["WB_FAILED"] = False
+    data["PULL_TEST_ASIC_0"] = 8.0
+    data["PULL_TEST_ASIC_1"] = 9.0
     result = execute_tool(
-        sample_df,
+        data,
         "select_modules",
         {
             "selection_type": "conditions",

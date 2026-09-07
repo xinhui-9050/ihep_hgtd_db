@@ -411,7 +411,7 @@ def _build_system_message(
         "both value and upper_value. Never invent a numeric threshold that "
         "is not present in the user request. LOADING_STATUS values are "
         "GOOD_FOR_LOADING, "
-        "NOT_GOOD_FOR_LOADING, and UNKNOWN. "
+        "GOOD_AS_SPARE, BAD, and UNKNOWN. "
         "For Chinese plot requests, use module_dimensions for 长宽分布 or "
         "每个模块的长宽. Use dimension_histograms only when the request "
         "explicitly says 直方图 or histogram. "

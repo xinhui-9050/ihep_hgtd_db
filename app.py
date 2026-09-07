@@ -86,12 +86,39 @@ def build_loading_checks_table(
 ) -> pd.DataFrame:
     display_checks = {
         check_name: {
-            **check,
-            "PASS": format_pass_indicator(check.get("PASS")),
+            **{
+                name: value
+                for name, value in check.items()
+                if name != "VISIBLE"
+            },
+            "PASS": (
+                format_pass_indicator(check.get("PASS"))
+                if check.get("ENABLED", True)
+                else "SKIPPED"
+            ),
         }
         for check_name, check in checks.items()
+        if check.get("VISIBLE", True)
     }
     return pd.DataFrame(display_checks).transpose()
+
+
+def build_loading_sections_table(
+    sections: dict[str, dict[str, object]],
+) -> pd.DataFrame:
+    display_sections = {
+        section_name: {
+            criterion: (
+                format_pass_indicator(value)
+                if section.get("ENABLED", True)
+                else "SKIPPED"
+            )
+            for criterion, value in section.items()
+            if criterion != "ENABLED"
+        }
+        for section_name, section in sections.items()
+    }
+    return pd.DataFrame(display_sections).transpose()
 
 
 def persist_request_trace(
@@ -354,8 +381,12 @@ with status_tab:
         result["STATUS"] == "GOOD_FOR_LOADING"
         for result in loading_status.values()
     )
-    not_good_count = sum(
-        result["STATUS"] == "NOT_GOOD_FOR_LOADING"
+    spare_count = sum(
+        result["STATUS"] == "GOOD_AS_SPARE"
+        for result in loading_status.values()
+    )
+    bad_count = sum(
+        result["STATUS"] == "BAD"
         for result in loading_status.values()
     )
     unknown_count = sum(
@@ -363,9 +394,10 @@ with status_tab:
         for result in loading_status.values()
     )
 
-    good_column, not_good_column, unknown_column = st.columns(3)
+    good_column, spare_column, bad_column, unknown_column = st.columns(4)
     good_column.metric("Good for loading", good_count)
-    not_good_column.metric("Not good for loading", not_good_count)
+    spare_column.metric("Good as spare", spare_count)
+    bad_column.metric("Bad", bad_count)
     unknown_column.metric("Unknown", unknown_count)
 
     status_groups = {
@@ -374,10 +406,15 @@ with status_tab:
             for serial_number, result in loading_status.items()
             if result["STATUS"] == "GOOD_FOR_LOADING"
         ],
-        "NOT_GOOD_FOR_LOADING": [
+        "GOOD_AS_SPARE": [
             serial_number
             for serial_number, result in loading_status.items()
-            if result["STATUS"] == "NOT_GOOD_FOR_LOADING"
+            if result["STATUS"] == "GOOD_AS_SPARE"
+        ],
+        "BAD": [
+            serial_number
+            for serial_number, result in loading_status.items()
+            if result["STATUS"] == "BAD"
         ],
         "UNKNOWN": [
             serial_number
@@ -386,7 +423,12 @@ with status_tab:
         ],
     }
 
-    good_list_column, not_good_list_column, unknown_list_column = st.columns(3)
+    (
+        good_list_column,
+        spare_list_column,
+        bad_list_column,
+        unknown_list_column,
+    ) = st.columns(4)
     status_columns = [
         (
             good_list_column,
@@ -394,9 +436,14 @@ with status_tab:
             status_groups["GOOD_FOR_LOADING"],
         ),
         (
-            not_good_list_column,
-            "Not good for loading",
-            status_groups["NOT_GOOD_FOR_LOADING"],
+            spare_list_column,
+            "Good as spare",
+            status_groups["GOOD_AS_SPARE"],
+        ),
+        (
+            bad_list_column,
+            "Bad",
+            status_groups["BAD"],
         ),
         (
             unknown_list_column,
@@ -432,6 +479,12 @@ with status_tab:
         selected_status = loading_status[selected_status_sn]
         st.subheader(f"{selected_status_sn} checks")
         st.caption(selected_status["STATUS"])
+        st.markdown("#### Section classification")
+        st.dataframe(
+            build_loading_sections_table(selected_status["SECTIONS"]),
+            use_container_width=True,
+        )
+        st.markdown("#### Individual checks")
         st.dataframe(
             build_loading_checks_table(selected_status["CHECKS"]),
             use_container_width=True,

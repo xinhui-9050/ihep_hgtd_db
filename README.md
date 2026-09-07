@@ -37,13 +37,29 @@ The code is separated by responsibility:
 
 ## Loading specifications
 
-`config/loading_specs.json` is the authoritative source for the hard-indicator
-loading classification. It records the required flex-overhang value, ASIC MF
-Edge mean range, module-width range, maximum absolute rotation, maximum
-absolute center distance, units, and whether each numerical boundary is
-inclusive. The default rules are `[40.28, 40.53]` mm for module width,
-`[2.0, 2.4]` mm for both mean distances, `< 0.1` degree for both rotations,
-and `< 0.1` mm for the center distance.
+`config/loading_specs.json` is the authoritative source for the executable
+loading classification. It covers glue spillage, module width and length,
+ASIC gap, hybrids-to-flex alignment, inter-sensor gap, assembly thickness,
+glue weight, and wire-bond tests. The runtime always reads the values, units,
+and inclusive or exclusive boundaries from the `loading` object; limits are
+not duplicated as Python constants.
+
+Every entry under `loading` has two independent switches:
+
+- `"enabled": false` excludes that criterion from the total classification.
+  Its measured value can still be displayed, with the result shown as
+  `SKIPPED`.
+- `"visible": false` hides that criterion from the detailed DB table. It does
+  not change whether the criterion participates in classification.
+
+The classifier returns one of `GOOD_FOR_LOADING`, `GOOD_AS_SPARE`, `BAD`, or
+`UNKNOWN`. A disabled criterion is neutral. An enabled criterion with missing
+data remains unknown unless a known bad condition takes precedence.
+
+`ASIC_GAP` and `GLUE_WEIGHT` are optional CSV columns. If they are absent,
+the loader creates them as missing values so the page can display them. Their
+default loading checks, together with the wire-bond-test check, are disabled
+until the data is ready; this is controlled only by the JSON switches.
 
 `metrology/specifications.py` validates the JSON before any module is
 classified. Missing fields, unsupported units, invalid types, and inconsistent
@@ -204,6 +220,9 @@ request. Example selection requests:
 - `选择BATCH等于4的模块`
 - `选择模块长度大于22.31 mm的模块`
 - `选择所有Good for loading的模块`
+- `选择Good as spare的模块`
+- `选择Bad的模块`
+- `选择Loading状态未知的模块`
 
 Example requests operating on the current selection:
 

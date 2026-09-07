@@ -87,6 +87,153 @@ def _require_unit(value: object, expected: str, location: str) -> str:
     return expected
 
 
+def _normalize_range_specification(
+    value: object,
+    location: str,
+    unit: str,
+) -> dict[str, object]:
+    specification = _require_mapping(value, location)
+    _require_keys(
+        specification,
+        {
+            "enabled",
+            "visible",
+            "unit",
+            "minimum",
+            "maximum",
+            "minimum_inclusive",
+            "maximum_inclusive",
+        },
+        location,
+    )
+    minimum = _require_number(
+        specification["minimum"],
+        f"{location}.minimum",
+    )
+    maximum = _require_number(
+        specification["maximum"],
+        f"{location}.maximum",
+    )
+
+    if minimum > maximum:
+        raise ValueError(f"{location}.minimum must not exceed maximum")
+
+    return {
+        "enabled": _require_boolean(
+            specification["enabled"],
+            f"{location}.enabled",
+        ),
+        "visible": _require_boolean(
+            specification["visible"],
+            f"{location}.visible",
+        ),
+        "unit": _require_unit(
+            specification["unit"],
+            unit,
+            f"{location}.unit",
+        ),
+        "minimum": minimum,
+        "maximum": maximum,
+        "minimum_inclusive": _require_boolean(
+            specification["minimum_inclusive"],
+            f"{location}.minimum_inclusive",
+        ),
+        "maximum_inclusive": _require_boolean(
+            specification["maximum_inclusive"],
+            f"{location}.maximum_inclusive",
+        ),
+    }
+
+
+def _normalize_minimum_specification(
+    value: object,
+    location: str,
+    unit: str,
+) -> dict[str, object]:
+    specification = _require_mapping(value, location)
+    _require_keys(
+        specification,
+        {
+            "enabled",
+            "visible",
+            "unit",
+            "minimum",
+            "minimum_inclusive",
+        },
+        location,
+    )
+    return {
+        "enabled": _require_boolean(
+            specification["enabled"],
+            f"{location}.enabled",
+        ),
+        "visible": _require_boolean(
+            specification["visible"],
+            f"{location}.visible",
+        ),
+        "unit": _require_unit(
+            specification["unit"],
+            unit,
+            f"{location}.unit",
+        ),
+        "minimum": _require_number(
+            specification["minimum"],
+            f"{location}.minimum",
+        ),
+        "minimum_inclusive": _require_boolean(
+            specification["minimum_inclusive"],
+            f"{location}.minimum_inclusive",
+        ),
+    }
+
+
+def _normalize_absolute_specification(
+    value: object,
+    location: str,
+    unit: str,
+) -> dict[str, object]:
+    specification = _require_mapping(value, location)
+    _require_keys(
+        specification,
+        {
+            "enabled",
+            "visible",
+            "unit",
+            "maximum_absolute",
+            "inclusive",
+        },
+        location,
+    )
+    maximum = _require_number(
+        specification["maximum_absolute"],
+        f"{location}.maximum_absolute",
+    )
+
+    if maximum < 0:
+        raise ValueError(f"{location}.maximum_absolute must not be negative")
+
+    return {
+        "enabled": _require_boolean(
+            specification["enabled"],
+            f"{location}.enabled",
+        ),
+        "visible": _require_boolean(
+            specification["visible"],
+            f"{location}.visible",
+        ),
+        "unit": _require_unit(
+            specification["unit"],
+            unit,
+            f"{location}.unit",
+        ),
+        "maximum_absolute": maximum,
+        "inclusive": _require_boolean(
+            specification["inclusive"],
+            f"{location}.inclusive",
+        ),
+    }
+
+
 def load_loading_specs(
     path: str | Path | None = None,
 ) -> dict[str, Any]:
@@ -193,13 +340,44 @@ def load_loading_specs(
     _require_keys(
         loading,
         {
+            "glue_spillage",
             "flex_overhang",
             "module_width",
+            "module_length",
             "asic_mf_edge_mean",
             "rotation_angle",
             "center_distance",
+            "asic_gap",
+            "minimum_sensor_gap",
+            "average_sensor_gap",
+            "sensor_rotation",
+            "module_thickness",
+            "glue_weight",
+            "wire_bond",
         },
         "loading",
+    )
+
+    glue_spillage = _require_mapping(
+        loading["glue_spillage"],
+        "loading.glue_spillage",
+    )
+    _require_keys(
+        glue_spillage,
+        {"enabled", "visible", "required_value"},
+        "loading.glue_spillage",
+    )
+    glue_spillage_enabled = _require_boolean(
+        glue_spillage["enabled"],
+        "loading.glue_spillage.enabled",
+    )
+    glue_spillage_visible = _require_boolean(
+        glue_spillage["visible"],
+        "loading.glue_spillage.visible",
+    )
+    required_glue_spillage_value = _require_boolean(
+        glue_spillage["required_value"],
+        "loading.glue_spillage.required_value",
     )
 
     flex_overhang = _require_mapping(
@@ -208,8 +386,16 @@ def load_loading_specs(
     )
     _require_keys(
         flex_overhang,
-        {"required_value"},
+        {"enabled", "visible", "required_value"},
         "loading.flex_overhang",
+    )
+    flex_overhang_enabled = _require_boolean(
+        flex_overhang["enabled"],
+        "loading.flex_overhang.enabled",
+    )
+    flex_overhang_visible = _require_boolean(
+        flex_overhang["visible"],
+        "loading.flex_overhang.visible",
     )
     required_overhang_value = _require_boolean(
         flex_overhang["required_value"],
@@ -223,6 +409,8 @@ def load_loading_specs(
     _require_keys(
         module_width,
         {
+            "enabled",
+            "visible",
             "unit",
             "minimum",
             "maximum",
@@ -258,6 +446,20 @@ def load_loading_specs(
         "mm",
         "loading.module_width.unit",
     )
+    module_width_enabled = _require_boolean(
+        module_width["enabled"],
+        "loading.module_width.enabled",
+    )
+    module_width_visible = _require_boolean(
+        module_width["visible"],
+        "loading.module_width.visible",
+    )
+
+    module_length_specification = _normalize_range_specification(
+        loading["module_length"],
+        "loading.module_length",
+        "mm",
+    )
 
     mean = _require_mapping(
         loading["asic_mf_edge_mean"],
@@ -266,6 +468,8 @@ def load_loading_specs(
     _require_keys(
         mean,
         {
+            "enabled",
+            "visible",
             "unit",
             "minimum",
             "maximum",
@@ -301,6 +505,14 @@ def load_loading_specs(
         "mm",
         "loading.asic_mf_edge_mean.unit",
     )
+    mean_enabled = _require_boolean(
+        mean["enabled"],
+        "loading.asic_mf_edge_mean.enabled",
+    )
+    mean_visible = _require_boolean(
+        mean["visible"],
+        "loading.asic_mf_edge_mean.visible",
+    )
 
     rotation = _require_mapping(
         loading["rotation_angle"],
@@ -308,8 +520,22 @@ def load_loading_specs(
     )
     _require_keys(
         rotation,
-        {"unit", "maximum_absolute", "inclusive"},
+        {
+            "enabled",
+            "visible",
+            "unit",
+            "maximum_absolute",
+            "inclusive",
+        },
         "loading.rotation_angle",
+    )
+    rotation_enabled = _require_boolean(
+        rotation["enabled"],
+        "loading.rotation_angle.enabled",
+    )
+    rotation_visible = _require_boolean(
+        rotation["visible"],
+        "loading.rotation_angle.visible",
     )
     rotation_maximum = _require_number(
         rotation["maximum_absolute"],
@@ -337,8 +563,22 @@ def load_loading_specs(
     )
     _require_keys(
         center_distance,
-        {"unit", "maximum_absolute", "inclusive"},
+        {
+            "enabled",
+            "visible",
+            "unit",
+            "maximum_absolute",
+            "inclusive",
+        },
         "loading.center_distance",
+    )
+    center_distance_enabled = _require_boolean(
+        center_distance["enabled"],
+        "loading.center_distance.enabled",
+    )
+    center_distance_visible = _require_boolean(
+        center_distance["visible"],
+        "loading.center_distance.visible",
     )
     center_distance_maximum = _require_number(
         center_distance["maximum_absolute"],
@@ -360,6 +600,79 @@ def load_loading_specs(
         "loading.center_distance.unit",
     )
 
+    asic_gap_specification = _normalize_range_specification(
+        loading["asic_gap"],
+        "loading.asic_gap",
+        "um",
+    )
+    minimum_sensor_gap_specification = _normalize_minimum_specification(
+        loading["minimum_sensor_gap"],
+        "loading.minimum_sensor_gap",
+        "um",
+    )
+    average_sensor_gap_specification = _normalize_range_specification(
+        loading["average_sensor_gap"],
+        "loading.average_sensor_gap",
+        "um",
+    )
+    sensor_rotation_specification = _normalize_absolute_specification(
+        loading["sensor_rotation"],
+        "loading.sensor_rotation",
+        "degree",
+    )
+    module_thickness_specification = _normalize_range_specification(
+        loading["module_thickness"],
+        "loading.module_thickness",
+        "mm",
+    )
+    glue_weight_specification = _normalize_range_specification(
+        loading["glue_weight"],
+        "loading.glue_weight",
+        "mg",
+    )
+
+    wire_bond = _require_mapping(
+        loading["wire_bond"],
+        "loading.wire_bond",
+    )
+    _require_keys(
+        wire_bond,
+        {
+            "enabled",
+            "visible",
+            "failed_required_value",
+            "pull_force_unit",
+            "minimum_pull_force",
+            "minimum_pull_force_inclusive",
+        },
+        "loading.wire_bond",
+    )
+    wire_bond_enabled = _require_boolean(
+        wire_bond["enabled"],
+        "loading.wire_bond.enabled",
+    )
+    wire_bond_visible = _require_boolean(
+        wire_bond["visible"],
+        "loading.wire_bond.visible",
+    )
+    failed_required_value = _require_boolean(
+        wire_bond["failed_required_value"],
+        "loading.wire_bond.failed_required_value",
+    )
+    pull_force_unit = _require_unit(
+        wire_bond["pull_force_unit"],
+        "g",
+        "loading.wire_bond.pull_force_unit",
+    )
+    minimum_pull_force = _require_number(
+        wire_bond["minimum_pull_force"],
+        "loading.wire_bond.minimum_pull_force",
+    )
+    minimum_pull_force_inclusive = _require_boolean(
+        wire_bond["minimum_pull_force_inclusive"],
+        "loading.wire_bond.minimum_pull_force_inclusive",
+    )
+
     return {
         "schema_version": schema_version,
         "spec_version": spec_version,
@@ -370,17 +683,29 @@ def load_loading_specs(
         },
         "requirements": requirements,
         "loading": {
+            "glue_spillage": {
+                "enabled": glue_spillage_enabled,
+                "visible": glue_spillage_visible,
+                "required_value": required_glue_spillage_value,
+            },
             "flex_overhang": {
+                "enabled": flex_overhang_enabled,
+                "visible": flex_overhang_visible,
                 "required_value": required_overhang_value,
             },
             "module_width": {
+                "enabled": module_width_enabled,
+                "visible": module_width_visible,
                 "unit": module_width_unit,
                 "minimum": module_width_minimum,
                 "maximum": module_width_maximum,
                 "minimum_inclusive": module_width_minimum_inclusive,
                 "maximum_inclusive": module_width_maximum_inclusive,
             },
+            "module_length": module_length_specification,
             "asic_mf_edge_mean": {
+                "enabled": mean_enabled,
+                "visible": mean_visible,
                 "unit": mean_unit,
                 "minimum": mean_minimum,
                 "maximum": mean_maximum,
@@ -388,14 +713,34 @@ def load_loading_specs(
                 "maximum_inclusive": mean_maximum_inclusive,
             },
             "rotation_angle": {
+                "enabled": rotation_enabled,
+                "visible": rotation_visible,
                 "unit": rotation_unit,
                 "maximum_absolute": rotation_maximum,
                 "inclusive": rotation_inclusive,
             },
             "center_distance": {
+                "enabled": center_distance_enabled,
+                "visible": center_distance_visible,
                 "unit": center_distance_unit,
                 "maximum_absolute": center_distance_maximum,
                 "inclusive": center_distance_inclusive,
+            },
+            "asic_gap": asic_gap_specification,
+            "minimum_sensor_gap": minimum_sensor_gap_specification,
+            "average_sensor_gap": average_sensor_gap_specification,
+            "sensor_rotation": sensor_rotation_specification,
+            "module_thickness": module_thickness_specification,
+            "glue_weight": glue_weight_specification,
+            "wire_bond": {
+                "enabled": wire_bond_enabled,
+                "visible": wire_bond_visible,
+                "failed_required_value": failed_required_value,
+                "pull_force_unit": pull_force_unit,
+                "minimum_pull_force": minimum_pull_force,
+                "minimum_pull_force_inclusive": (
+                    minimum_pull_force_inclusive
+                ),
             },
         },
     }

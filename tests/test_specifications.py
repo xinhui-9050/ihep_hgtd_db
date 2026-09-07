@@ -14,7 +14,7 @@ def test_load_default_loading_specs():
     loading = specifications["loading"]
 
     assert specifications["schema_version"] == 2
-    assert specifications["spec_version"] == "v0.2"
+    assert specifications["spec_version"] == "v0.3"
     assert specifications["source"]["edms_document_id"] == "2061517"
     assert specifications["photo_uploads"] == {
         "status": "not_specified_in_provided_text",
@@ -31,13 +31,26 @@ def test_load_default_loading_specs():
     }
     assert loading["flex_overhang"]["required_value"] is False
     assert loading["module_width"] == {
+        "enabled": True,
+        "visible": True,
         "unit": "mm",
         "minimum": 40.28,
         "maximum": 40.53,
         "minimum_inclusive": True,
         "maximum_inclusive": True,
     }
+    assert loading["module_length"] == {
+        "enabled": True,
+        "visible": True,
+        "unit": "mm",
+        "minimum": 22.15,
+        "maximum": 22.4,
+        "minimum_inclusive": True,
+        "maximum_inclusive": True,
+    }
     assert loading["asic_mf_edge_mean"] == {
+        "enabled": True,
+        "visible": True,
         "unit": "mm",
         "minimum": 2.0,
         "maximum": 2.4,
@@ -45,15 +58,32 @@ def test_load_default_loading_specs():
         "maximum_inclusive": True,
     }
     assert loading["rotation_angle"] == {
+        "enabled": True,
+        "visible": True,
         "unit": "degree",
         "maximum_absolute": 0.1,
         "inclusive": False,
     }
     assert loading["center_distance"] == {
+        "enabled": True,
+        "visible": True,
         "unit": "mm",
         "maximum_absolute": 0.1,
         "inclusive": False,
     }
+    assert loading["asic_gap"]["minimum"] == 290
+    assert loading["asic_gap"]["maximum"] == 440
+    assert loading["minimum_sensor_gap"]["minimum_inclusive"] is True
+    assert loading["average_sensor_gap"]["maximum"] == 200
+    assert loading["module_thickness"]["minimum"] == 1.525
+    assert loading["module_thickness"]["maximum"] == 1.805
+    assert loading["glue_weight"]["minimum"] == 5
+    assert loading["glue_weight"]["maximum"] == 15
+    assert loading["wire_bond"]["minimum_pull_force"] == 8
+    assert loading["asic_gap"]["enabled"] is False
+    assert loading["glue_weight"]["enabled"] is False
+    assert loading["wire_bond"]["enabled"] is False
+    assert all(specification["visible"] for specification in loading.values())
 
 
 def test_reject_loading_specs_with_reversed_mean_range(tmp_path):
@@ -86,6 +116,19 @@ def test_reject_loading_specs_with_wrong_unit(tmp_path):
         load_loading_specs(path)
 
 
+def test_reject_non_boolean_loading_switch(tmp_path):
+    specifications = load_loading_specs()
+    specifications["loading"]["module_width"]["enabled"] = "false"
+    path = tmp_path / "loading_specs.json"
+    path.write_text(json.dumps(specifications), encoding="utf-8")
+
+    with pytest.raises(
+        ValueError,
+        match="loading.module_width.enabled must be a boolean",
+    ):
+        load_loading_specs(path)
+
+
 def test_reject_boolean_loading_schema_version(tmp_path):
     specifications = load_loading_specs()
     specifications["schema_version"] = True
@@ -110,11 +153,11 @@ def test_load_full_acceptance_requirements():
     assert sensor_gap["good_for_loading"]["minimum_sensor_gap"] == {
         "unit": "um",
         "minimum": 50,
-        "minimum_inclusive": False,
+        "minimum_inclusive": True,
     }
     assert sensor_gap["good_for_loading"]["average_sensor_gap"][
-        "boundary_inclusivity"
-    ] == "not_specified_in_provided_text"
+        "minimum_inclusive"
+    ] is True
     thickness = requirements["assembly_thickness"]["acceptance"]
     assert thickness["good_for_loading"]["minimum"] == 1.635
     assert thickness["good_for_loading"]["maximum"] == 1.815

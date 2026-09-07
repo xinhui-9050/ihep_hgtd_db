@@ -81,7 +81,7 @@ def test_load_and_filter_evaluation_dataset(
     evaluation_dataset,
     available_module_ids,
 ):
-    assert len(evaluation_dataset) == 33
+    assert len(evaluation_dataset) == 34
     validate_evaluation_module_ids(
         evaluation_dataset,
         available_module_ids,
