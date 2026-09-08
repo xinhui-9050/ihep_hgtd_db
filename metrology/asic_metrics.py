@@ -63,7 +63,7 @@ def calculate_asic_mf_edge_metrics(
             raise ValueError(f"Module SN is not unique: {serial_number}")
 
         metrics[serial_number] = {
-            "BATCH": str(module["BATCH"]),
+            "BATCH": None if pd.isna(module["BATCH"]) else str(module["BATCH"]),
             "HV": _calculate_asic_mf_edge_pair(
                 module["ASIC_MF_EDGE_OUTER_HV"],
                 module["ASIC_MF_EDGE_CENTER_HV"],

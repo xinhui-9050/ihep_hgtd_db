@@ -3,8 +3,15 @@ __pycache__/
 *.py[cod]
 .pytest_cache/
 .DS_Store
+tmp/
+
 *.png
+
 evaluation/results/
-output/pdf/
-AGENT_WEB_CLI.md
+output/
+input/
 logs/
+
+
+
+AGENT_WEB_CLI.md

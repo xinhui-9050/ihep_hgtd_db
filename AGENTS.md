@@ -1,5 +1,44 @@
 # LLM_DB Development Rules
 
+## 当前交接（2026-09-08，优先于下方历史 UI 描述）
+
+- 用户要求控制 token 消耗：只读与当前任务直接相关的文件，不重复梳理项目，
+  不主动扩展功能。现在交给其他 API 接续验证，不需要从头实现。
+- **只改代码和验证；不要 git add、commit、tag、push。发布由用户自行操作。**
+- 本轮仅整理 Streamlit 前端；不修改后端判选逻辑、specs 或 `data/data.csv`。
+  不改用户的代码格式。工作区已有多轮未提交修改，包括用户自己的 `.gitignore`
+  和模板文件，必须保留。
+
+### 已写入工作区的内容
+
+- `app.py`：首页为 Data，另有 Analysis；保留一个完整 SN multiselect。
+  未选择时显示全部模块，编辑/导出必须明确选择模块。
+  首页显示模块概览与状态，点击后才显示导入、编辑、导出面板。
+  Analysis 内保留统计、判选详情和绘图，每次只生成选中的图形类型。
+- `db_ui.py`：三个常用组件 SN 输入；其他手工字段折叠；完整 parttree
+  使用独立高级编辑表单。基本编辑必须保留已有 Sensor/ASIC 等关系。
+  若修改的组件 SN 已被子关系引用，提示在高级表中同步修改，避免关系断开。
+  导入错误和导出缺项只显示一条汇总，详情折叠；关闭面板不保存。
+- LLM **暂时隐藏，不删除后端**。旧面板移至 `llm_ui.py`，当前 app 不导入、
+  不挂载、不调用它。下方自然语言 UI/trace 规则仅适用于以后明确重新启用时。
+- `README.md`、`CHANGELOG.md` 已同步新入口；`tests/test_app.py` 已改为新布局测试。
+- 前一轮已实现的后端在 `metrology/txt_import.py`、`metrology/import_store.py`：
+  21 项 TXT → template 数据，SN 类型位保留 T/P（例如 T1000001 →
+  20WMOHT1000001），持久化到 `data/imported/modules.json`，保留手工信息，
+  导出 module_qf/parttree；不要为本轮 UI 整理重写这些功能。
+
+### 下一位 API 只需接续这些事项
+
+1. 查看当前差异，确认界面符合上述收简方向；如发现问题，仅作必要修复。
+2. 运行 `MPLBACKEND=Agg .venv/bin/python -m pytest -q tests/test_app.py`，
+   然后运行 `MPLBACKEND=Agg .venv/bin/python -m pytest -q`。
+3. 上一轮已确认 UI 测试 **7 passed**；之后补了“组件已有子关系时阻止简单
+   改名”的保护和测试，该次重跑结果未取回，需重新验证。
+   **152 passed / 11 skipped 是前端整理之前的全量结果，不能当作当前结果。**
+4. AppTest 已覆盖首页不调用 LLM/绘图、分析页切换、导入、两种编辑与保存、
+   关闭面板、导出提示汇总。尚未做真实浏览器视觉验收，也尚未完成本轮全量回归。
+5. 简短报告实际验证结果和剩余问题，交还用户；不要操作 Git 或自行发布 v0.2.0。
+
 ## Purpose
 
 This repository is an HGTD module metrology application built around a

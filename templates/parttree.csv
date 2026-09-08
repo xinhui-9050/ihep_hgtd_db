@@ -1,0 +1,3 @@
+parent_kind_of_part,parent_serial_number,child_kind_of_part,child_serial_number,position
+Hybrid,20WHY120000027,Sensor,SR1234,top
+Module,103001,Hybrid,12345667,bottom

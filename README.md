@@ -6,6 +6,75 @@ interfaces, a local Qwen model served by Ollama, and a Streamlit frontend.
 Before modifying the project, read [AGENTS.md](AGENTS.md) for the shared data,
 UI, analysis, LLM, tool-interface, and testing rules.
 
+## v0.2.0: DB import and export
+
+This release focuses on DB maintenance. TXT reading, conversion, persistence,
+and export run in `metrology/txt_import.py` and `metrology/import_store.py`;
+`db_ui.py` only renders Streamlit controls. No LLM call is needed for this workflow.
+The LLM entry point is hidden in the current UI. The existing router, tool and
+trace code is retained; the previous panel is preserved in `llm_ui.py` but is
+not imported or mounted by `app.py`.
+
+1. Start `streamlit run app.py`. On **Data**, click **Import TXT**.
+2. Upload one or more TXT files and click **Preview uploaded TXT**, or put TXT
+   files directly in `input/` and click **Read input/ TXT**. This is a manual,
+   non-recursive scan, not continuous monitoring. Both `.TXT` and `.txt` work.
+3. Inspect the preview, confirm/edit Module SN and optional Batch, uncheck
+   unwanted measurement versions, then click **Import confirmed TXT**.
+   `P1000034_1.TXT` pre-fills `20WMOHP1000034`, and `T1000001.TXT` pre-fills
+   `20WMOHT1000001`. The filename's `T`/`P` type code is retained in the SN;
+   unrecognized filenames require
+   a manually entered Module SN. Multiple selected files for the same SN are
+   rejected, not silently resolved by filename order. Existing modules require
+   the explicit replacement checkbox.
+4. Select modules using the existing SN multiselect, then click **Edit module**.
+   Fill the HV Hybrid, LV Hybrid and Flex SN inputs; inspection and weight fields
+   are under **Inspection, weights & other metadata**. Save using
+   **Save module metadata**. Default relation rows are Module → Hybrid (HV/LV)
+   and Module → Module_flex (empty position), matching prior local exports.
+   All relation fields remain editable under **Advanced parttree editor**; add
+   Sensor/ASIC rows under their real parent SNs and use **Save parttree** there.
+   The two forms save separately. Empty child SNs remain drafts. No component SN
+   is inferred. Simple SN edits retain the other relationship rows. If a component
+   already has child relations, change its SN and the corresponding parent links
+   together in the advanced editor.
+5. Click **Export**, then download **module_qf** and **parttree** for the selected modules. CSV headers
+   and ordering come from the supplied templates under `templates/`; template
+   example data is never copied into exports. Blank booleans stay blank and
+   populated booleans export as `T` / `F`. Incomplete or disconnected parttree
+   rows produce warnings and are excluded; invalid cycles or duplicate children
+   block parttree export. Review warnings before uploading to the official DB.
+
+Only the confirmed **21-measurement** layout is accepted. Incorrect item counts,
+tags and numbers produce per-file errors; valid files can still be imported.
+The sentinel `±999.99999` becomes missing data. Sensor and ASIC gaps are converted
+from mm to µm, dimensions/thickness remain mm, and rotations remain degrees.
+The center-distance calculation retains the confirmed `transfer2DB` convention:
+if the first input is `> 0.1`, negate the absolute second input; otherwise take
+its absolute value; the result is `(first - second) / 2`.
+
+Imported data is saved in **`data/imported/modules.json`**, not in `data/data.csv`.
+The dashboard overlays saved records by `SERIAL_NUMBER`; saved records take
+precedence for those modules. Reimport replaces only TXT measurement fields and
+source provenance, retaining manual flags, weights, Batch (unless a new nonblank
+Batch is supplied), and parttree relationships. Blank flags/weights are not
+assumed to pass. The current specs JSON is not changed by import.
+`ASIC_GAP`, `BATCH`, and manually entered `GLUE_WEIGHT` remain internal because
+the module_qf template has no corresponding columns. No automatic glue-weight
+calculation is added without component weights.
+
+The store records source filename, SHA-256 and import time. Writes are atomic
+and revision-checked to prevent stale-session overwrites. Back up this JSON
+along with the original TXT files; it is local runtime data and excluded from
+Git. If a process is killed during a save, a stale `modules.json.lock` directory
+may remain: stop all DB writers and verify none is active before removing that
+empty lock directory. Refresh the page after any externally changed store.
+
+The original data CSV, specs, and source TXT files are never modified by this
+workflow. This release provides local CSV downloads only: no remote HGTD DB
+upload, background watcher, or metrology acquisition is performed.
+See [CHANGELOG.md](CHANGELOG.md) for the release scope.
+
 ## Architecture
 
 ```text
@@ -210,9 +279,24 @@ source .venv/bin/activate
 streamlit run app.py
 ```
 
-Use the `Natural Language Request` tab to select modules or operate on the
-current selection. Manual preselection is not required for a selection
-request. Example selection requests:
+The current frontend has two views:
+
+- **Data** (default): module overview and loading-status counts. Leave the
+  single SN selector empty to view all modules, or select SNs to narrow the list.
+  Import, edit and export panels only appear after clicking their buttons.
+  Editing/exporting requires an explicit selection. Full measurement columns,
+  advanced relationship fields, provenance and issue details are collapsed.
+- **Analysis**: select modules to inspect statistics, loading checks and plots.
+  Choose one plot type at a time. The data view does not build analysis plots.
+
+Import errors and parttree export omissions are summarized once, with details
+available on expansion. **Close panel** leaves saved data unchanged.
+
+### Preserved LLM panel (currently hidden)
+
+`llm_ui.py` preserves the previous natural-language panel for a future explicit
+re-enable. It is not reachable in the current frontend. The following examples
+document the retained router's capabilities, not current UI controls:
 
 - `选择20号模块`
 - `选择20-23号模块`
@@ -308,7 +392,7 @@ selected SNs, results, rejection behavior, and latency. The companion
 rules, and recommended metrics. Expected SN results are tied to the current
 `data/data.csv` and must be refreshed if the input dataset changes.
 
-After each natural-language request, expand `Last Evaluation Trace` to inspect
+In the preserved LLM panel (not mounted in the current app), `Last Evaluation Trace` shows
 the model, selected tool, normalized arguments, actual SNs, result or error,
 and total latency. The trace is stored in Streamlit session state so it remains
 visible after a module-selection request reruns the page.
@@ -359,8 +443,8 @@ After cloning the repository:
 
 1. Create and activate `.venv`.
 2. Install `requirements.txt`.
-3. Install and start Ollama separately.
-4. Run `ollama pull qwen3:4b-instruct`.
+3. For natural-language requests only, install and start Ollama separately.
+4. For natural-language requests only, run `ollama pull qwen3:4b-instruct`.
 5. Run `python -m pytest -q`.
 6. Optionally run the real-model integration test.
 7. Start the frontend with `streamlit run app.py`.

@@ -517,7 +517,7 @@ def classify_module_loading_status(
         )
 
         results[serial_number] = {
-            "BATCH": str(module["BATCH"]),
+            "BATCH": None if pd.isna(module["BATCH"]) else str(module["BATCH"]),
             "STATUS": status,
             "PASS": effective_loading_pass,
             "SECTIONS": sections,

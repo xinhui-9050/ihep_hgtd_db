@@ -33,6 +33,12 @@ def _to_boolean(series: pd.Series,
 
 def load_data(csv_path: str | Path) -> pd.DataFrame:
     df = pd.read_csv(csv_path)
+    return normalize_data(df)
+
+
+def normalize_data(df: pd.DataFrame) -> pd.DataFrame:
+    """Apply the same schema and type checks to CSV and imported records."""
+    df = df.copy().replace("", pd.NA)
 
     required_columns = {
         "SERIAL_NUMBER",
