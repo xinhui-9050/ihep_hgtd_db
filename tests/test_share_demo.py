@@ -22,6 +22,10 @@ def demo_bundle(tmp_path):
     assert not errors
     records[0]["source"]["relative_path"] = "private-acquisition-folder/T1000001.TXT"
     import_records(store_path, records, empty_module_data(), expected_revision=0)
+    # Simulate a previously imported snapshot from before DB defaults existed.
+    legacy = load_store(store_path)
+    legacy["modules"]["20WMOHT1000002"]["measurements"]["GLUE_WB"] = None
+    store_path.write_text(json.dumps(legacy), encoding="utf-8")
     original = store_path.read_bytes()
     destination = tmp_path / "demo"
     archive = build_share_demo(destination, store_path=store_path)
@@ -38,6 +42,8 @@ def test_demo_bundle_has_only_allowlisted_files_and_equal_measurements(demo_bund
     }
     snapshot = load_store(destination / "sharing/modules.json")
     source = load_store(store_path)
+    assert source["modules"]["20WMOHT1000002"]["measurements"]["GLUE_WB"] is None
+    assert snapshot["modules"]["20WMOHT1000002"]["measurements"]["GLUE_WB"] == "False"
     assert confirmed_module_data(snapshot).equals(confirmed_module_data(source))
     assert "private-acquisition-folder" not in (destination / "sharing/modules.json").read_text()
     info = json.loads((destination / "sharing/snapshot_info.json").read_text())

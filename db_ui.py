@@ -6,6 +6,7 @@ import pandas as pd
 import streamlit as st
 
 from metrology.import_store import (
+    DEFAULT_FALSE_FIELDS, apply_inspection_defaults,
     default_parttree, export_module_qf, export_parttree, import_records,
     save_module_details,
 )
@@ -14,15 +15,12 @@ from metrology.txt_import import (
 )
 
 
-DEFAULT_FALSE_FIELDS = {
-    "GLUE_WB", "GLUE_SIDE", "GLUE_HV", "MODULE_FLEX_OVERHANGS_SENSOR",
-}
-
-
 def edit_field_value(field, value):
-    """Prefill only the four agreed inspection flags; persist on explicit save."""
+    """Display the same inspection defaults used by DB reads and writes."""
+    if field in DEFAULT_FALSE_FIELDS:
+        value = apply_inspection_defaults({field: value})[field]
     if pd.isna(value) or (isinstance(value, str) and not value.strip()):
-        return "False" if field in DEFAULT_FALSE_FIELDS else ""
+        return ""
     return str(value)
 
 
@@ -187,7 +185,7 @@ def render_edit_panel(base, df, store, store_path, sn, *, editor_key):
         if any(len(binding["indices"]) > 1 for binding in bindings):
             st.warning("Duplicate component positions: use the advanced parttree editor.")
         st.caption("Existing values are prefilled below; blank means missing. "
-                   "Unset GLUE_WB, GLUE_SIDE, GLUE_HV and MODULE_FLEX_OVERHANGS_SENSOR default to False on save. "
+                   "GLUE_WB, GLUE_SIDE, GLUE_HV and MODULE_FLEX_OVERHANGS_SENSOR default to False when missing. "
                    "TXT measurements and module SN are read-only. "
                    "Booleans: T/F, True/False or 0/1. Weights: mg; pull force: g.")
         manual = {}

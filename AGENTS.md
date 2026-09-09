@@ -21,8 +21,10 @@
   visible=false 保持隐藏，未启用项不参与分类。
   详情表不显示 REQUIRED 列，布尔项仅在 VALUE 显示 True/False。
   测量值/上下界的 None/NaN/NA 显示为空白，底层缺失语义保留，不填 0/False。
-  编辑表单的例外：GLUE_WB、GLUE_SIDE、GLUE_HV、MODULE_FLEX_OVERHANGS_SENSOR
-  未填时预填 False，保留已有 True，仅点击保存才落盘；其他字段仍缺失留空。
+  DB 默认值的例外：GLUE_WB、GLUE_SIDE、GLUE_HV、MODULE_FLEX_OVERHANGS_SENSOR
+  未填时统一默认 False，保留已有 True。规则集中在 import_store.apply_inspection_defaults；
+  读取旧记录时在副本中应用，导入/保存/演示快照中落盘，读取不自动改写原文件。
+  编辑表单复用同一规则，其他字段仍缺失留空；不改变旧 CSV 分析接口的缺失语义。
   仅在传给 Streamlit 的显示副本中 fillna("")；Styler na_rep 不足以隐藏 None，
   回归需校验实际 Arrow 数据而不只是 Styler 格式化输出。
   ASIC_MF_EDGE 原始点和 HV/LV OUTER/CENTER 别名复用 asic_mf_edge_mean 范围；

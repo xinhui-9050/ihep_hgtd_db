@@ -8,7 +8,7 @@ import json
 from pathlib import Path
 import shutil
 
-from metrology.import_store import confirmed_module_data, load_store
+from metrology.import_store import apply_inspection_defaults, confirmed_module_data, load_store
 from metrology.specifications import load_loading_specs, load_spec_column_bindings
 
 
@@ -46,7 +46,7 @@ def build_share_demo(destination: Path, *, store_path: Path | None = None) -> Pa
     for sn in df["SERIAL_NUMBER"]:
         record = store["modules"][sn]
         modules[sn] = {
-            "measurements": deepcopy(record["measurements"]),
+            "measurements": apply_inspection_defaults(deepcopy(record["measurements"])),
             "parttree": [],
             "source": {key: record["source"][key] for key in ("filename", "sha256", "imported_at")
                        if key in record["source"]},

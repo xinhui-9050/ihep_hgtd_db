@@ -16,6 +16,21 @@ from metrology.data_loader import normalize_data
 from metrology.txt_import import TXT_FIELDS, template_fields
 
 
+DEFAULT_FALSE_FIELDS = {
+    "GLUE_WB", "GLUE_SIDE", "GLUE_HV", "MODULE_FLEX_OVERHANGS_SENSOR",
+}
+
+
+def apply_inspection_defaults(measurements: dict) -> dict:
+    """Apply the owner's four inspection defaults without replacing known values."""
+    result = dict(measurements)
+    for field in DEFAULT_FALSE_FIELDS:
+        value = result.get(field)
+        if pd.isna(value) or (isinstance(value, str) and not value.strip()):
+            result[field] = "False"
+    return result
+
+
 def load_store(path: str | Path) -> dict:
     path = Path(path)
     if not path.exists():
@@ -108,7 +123,7 @@ def merged_data(base: pd.DataFrame, store: dict) -> pd.DataFrame:
     """Imported records override the same SN, without modifying the base CSV."""
     if not store["modules"]:
         return base.copy()
-    rows = [record["measurements"] for record in store["modules"].values()]
+    rows = [apply_inspection_defaults(record["measurements"]) for record in store["modules"].values()]
     unchanged = base.loc[~base["SERIAL_NUMBER"].isin(store["modules"])]
     return normalize_data(pd.concat([unchanged, pd.DataFrame(rows)], ignore_index=True))
 
@@ -136,6 +151,7 @@ def import_records(path: str | Path, records: list[dict], base: pd.DataFrame,
         batch = _cell(incoming.get("batch"))
         if batch:
             record["measurements"]["BATCH"] = batch
+        record["measurements"] = apply_inspection_defaults(record["measurements"])
         record["source"] = dict(incoming["source"])
         record["source"]["imported_at"] = datetime.now(timezone.utc).isoformat()
         store["modules"][sn] = record
@@ -163,6 +179,7 @@ def save_module_details(path: str | Path, sn: str, base: pd.DataFrame,
                 raise ValueError(f"{field} must be a finite number or blank")
     record = store["modules"].get(sn) or _initial_record(sn, base)
     record["measurements"].update({key: _cell(value) for key, value in manual_values.items()})
+    record["measurements"] = apply_inspection_defaults(record["measurements"])
     fields = template_fields("parttree.csv")
     record["parttree"] = [{key: _cell(row.get(key)) for key in fields} for row in parttree]
     store["modules"][sn] = record

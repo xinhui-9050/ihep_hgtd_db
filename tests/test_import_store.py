@@ -41,7 +41,8 @@ def test_import_roundtrip_classification_and_template_exports(tmp_path, base):
     assert len(df) == 2
     assert store["revision"] == 1
     assert df.loc[df.SERIAL_NUMBER == SN, "ASIC_GAP"].iloc[0] == pytest.approx(463.72)
-    assert pd.isna(df.loc[df.SERIAL_NUMBER == SN, "GLUE_WB"].iloc[0])
+    assert not bool(df.loc[df.SERIAL_NUMBER == SN, "GLUE_WB"].iloc[0])
+    assert pd.isna(df.loc[df.SERIAL_NUMBER != SN, "GLUE_WB"].iloc[0])  # Legacy CSV stays unchanged.
     statuses = classify_module_loading_status(df)
     assert SN in statuses
     assert statuses[SN]["BATCH"] is None
@@ -55,7 +56,8 @@ def test_import_roundtrip_classification_and_template_exports(tmp_path, base):
     exported = csv_rows(export_module_qf(df))
     assert list(exported[0]) == template_fields("module_qf_measurement_template.csv")
     assert "BATCH" not in exported[0] and "ASIC_GAP" not in exported[0]
-    assert exported[1]["GLUE_WB"] == ""
+    assert exported[1]["GLUE_WB"] == "F"
+    assert exported[0]["GLUE_WB"] == ""
 
 
 def test_reimport_preserves_manual_fields_and_arbitrary_parttree(tmp_path, base):
