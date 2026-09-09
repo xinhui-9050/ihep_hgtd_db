@@ -109,6 +109,41 @@ def _enabled_pass(
     return result
 
 
+def build_module_detail_checks(
+    values: dict,
+    loading_checks: dict,
+    specifications: dict,
+) -> dict:
+    """Supplement detail rows without changing aggregate loading classification.
+
+    Raw edge points and their HV/LV aliases use the edge-mean specification;
+    each raw sensor gap uses the average-gap range. Values are already in CSV
+    units (mm for edges, um for gaps). No extra unit conversion is performed.
+    """
+    checks = {name: dict(check) for name, check in loading_checks.items()}
+
+    def add_range_check(field: str, spec_name: str, source: str | None = None) -> None:
+        specification = specifications[spec_name]
+        value = _to_float_or_none(values.get(source or field))
+        checks[field] = {
+            "VALUE": value,
+            "MIN": specification["minimum"],
+            "MAX": specification["maximum"],
+            "PASS": None if value is None else _within_range(value, specification),
+            "ENABLED": specification["enabled"],
+            "VISIBLE": specification["visible"],
+        }
+
+    for side in ("HV", "LV"):
+        for position in ("OUTER", "CENTER"):
+            source = f"ASIC_MF_EDGE_{position}_{side}"
+            add_range_check(source, "asic_mf_edge_mean")
+            add_range_check(f"{side}_{position}", "asic_mf_edge_mean", source)
+    for field in ("GAP_SENSORS_CONNECTOR_SIDE", "GAP_SENSORS_WB_SIDE"):
+        add_range_check(field, "average_sensor_gap")
+    return checks
+
+
 def classify_module_loading_status(
     df: pd.DataFrame,
     module_ids: list[str] | None = None,

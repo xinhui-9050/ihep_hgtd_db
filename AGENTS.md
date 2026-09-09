@@ -1,43 +1,55 @@
 # LLM_DB Development Rules
 
-## 当前交接（2026-09-08，优先于下方历史 UI 描述）
+## 当前约定（2026-09-09，优先于下方历史 UI 描述）
 
-- 用户要求控制 token 消耗：只读与当前任务直接相关的文件，不重复梳理项目，
-  不主动扩展功能。现在交给其他 API 接续验证，不需要从头实现。
-- **只改代码和验证；不要 git add、commit、tag、push。发布由用户自行操作。**
-- 本轮仅整理 Streamlit 前端；不修改后端判选逻辑、specs 或 `data/data.csv`。
-  不改用户的代码格式。工作区已有多轮未提交修改，包括用户自己的 `.gitignore`
-  和模板文件，必须保留。
-
-### 已写入工作区的内容
-
-- `app.py`：首页为 Data，另有 Analysis；保留一个完整 SN multiselect。
-  未选择时显示全部模块，编辑/导出必须明确选择模块。
-  首页显示模块概览与状态，点击后才显示导入、编辑、导出面板。
-  Analysis 内保留统计、判选详情和绘图，每次只生成选中的图形类型。
-- `db_ui.py`：三个常用组件 SN 输入；其他手工字段折叠；完整 parttree
-  使用独立高级编辑表单。基本编辑必须保留已有 Sensor/ASIC 等关系。
-  若修改的组件 SN 已被子关系引用，提示在高级表中同步修改，避免关系断开。
-  导入错误和导出缺项只显示一条汇总，详情折叠；关闭面板不保存。
-- LLM **暂时隐藏，不删除后端**。旧面板移至 `llm_ui.py`，当前 app 不导入、
-  不挂载、不调用它。下方自然语言 UI/trace 规则仅适用于以后明确重新启用时。
-- `README.md`、`CHANGELOG.md` 已同步新入口；`tests/test_app.py` 已改为新布局测试。
-- 前一轮已实现的后端在 `metrology/txt_import.py`、`metrology/import_store.py`：
-  21 项 TXT → template 数据，SN 类型位保留 T/P（例如 T1000001 →
-  20WMOHT1000001），持久化到 `data/imported/modules.json`，保留手工信息，
-  导出 module_qf/parttree；不要为本轮 UI 整理重写这些功能。
-
-### 下一位 API 只需接续这些事项
-
-1. 查看当前差异，确认界面符合上述收简方向；如发现问题，仅作必要修复。
-2. 运行 `MPLBACKEND=Agg .venv/bin/python -m pytest -q tests/test_app.py`，
-   然后运行 `MPLBACKEND=Agg .venv/bin/python -m pytest -q`。
-3. 上一轮已确认 UI 测试 **7 passed**；之后补了“组件已有子关系时阻止简单
-   改名”的保护和测试，该次重跑结果未取回，需重新验证。
-   **152 passed / 11 skipped 是前端整理之前的全量结果，不能当作当前结果。**
-4. AppTest 已覆盖首页不调用 LLM/绘图、分析页切换、导入、两种编辑与保存、
-   关闭面板、导出提示汇总。尚未做真实浏览器视觉验收，也尚未完成本轮全量回归。
-5. 简短报告实际验证结果和剩余问题，交还用户；不要操作 Git 或自行发布 v0.2.0。
+- 控制 token 消耗，只检查相关文件和必要差异，不重复梳理项目或扩展功能。
+- **只改代码和验证，不要 git add、commit、tag、push；用户自行发布。**
+- 保留现有工作区修改，不改用户格式、specs、原始 data/data.csv。
+- 当前前端为常驻桌面侧栏：Overview / Module Info 图标文字按钮及导入/导出。
+  新会话默认 Overview，展示全部模块且不显示 SN 选择；单一完整 SN multiselect
+  仅放在 Module Info 主区顶部，筛选同步作用于列表、统计、图，切页保留选择。
+- Module Info 是单页：Module List Summary → Statistics → Plots。
+  GOOD/SPARE/BAD/UNKNOWN 分别用绿/黄/红/灰色，保留文字标签。
+  点击四色状态按钮筛选，再点当前状态取消；统计/图同步，计数保留当前 SN 范围。
+  模块列表用列对齐的表格式折叠行，STATUS 为四色标签；点击整行即可在
+  当行下方展开合并的 Details & Checks 表，再点收起，不使用行选择复选框。
+  不重复展示测量值。启用判据的 PASS=None 显示 ⚠ MISSING，禁用项 SKIPPED；
+  普通元数据的 PASS 留空，不在 UI 重算判选，也不把缺失项直接等同于模块 UNKNOWN。
+  Plots 使用横向单选菜单，只渲染选中的图。
+  不使用独立 Loading criteria 面板；详情表 FIELD 列仅改文字颜色：
+  启用判据黑色，禁用判据灰色，不加色框或背景色；普通元数据保持原样。
+  visible=false 保持隐藏，未启用项不参与分类。
+  详情表不显示 REQUIRED 列，布尔项仅在 VALUE 显示 True/False。
+  测量值/上下界的 None/NaN/NA 显示为空白，底层缺失语义保留，不填 0/False。
+  编辑表单的例外：GLUE_WB、GLUE_SIDE、GLUE_HV、MODULE_FLEX_OVERHANGS_SENSOR
+  未填时预填 False，保留已有 True，仅点击保存才落盘；其他字段仍缺失留空。
+  仅在传给 Streamlit 的显示副本中 fillna("")；Styler na_rep 不足以隐藏 None，
+  回归需校验实际 Arrow 数据而不只是 Styler 格式化输出。
+  ASIC_MF_EDGE 原始点和 HV/LV OUTER/CENTER 别名复用 asic_mf_edge_mean 范围；
+  原始 GAP_SENSORS 两项复用 average_sensor_gap 范围，单位分别为 mm / um。
+  补充单点检查由 metrology/loading.py 的 build_module_detail_checks 提供，
+  只补详情，不替换总体分类的均值/组合规则。ASIC_GAP 放在 MODULE_LENGTH 后，
+  仍遵守 JSON 的 enabled/visible，不因展示而启用，不为旧 CSV 猜测缺失值。
+  Overview 的已有图表保留，不恢复旧 Modules/Analysis 分页。
+- ui.css 只控制显示；展开状态使用本地已验证的 Streamlit 1.60 API。
+  db_ui.py 保留独立基本信息/高级 parttree 保存表单，不丢失已有子件关系。
+  编辑入口为模块展开区内的 Edit info，不需要先选 SN；取消/保存后返回只读。
+  一次只编辑一个模块，TXT 测量值不可在表单修改。切页/改筛选/收起模块丢弃未保存草稿。
+  编辑开始时保存记录与 revision 快照，防止旧表单覆盖并发更新；嵌套编辑折叠框
+  不应用外层模块行的表格 CSS。
+- LLM 入口隐藏，旧面板保留在 llm_ui.py，当前 app 不导入、不调用。
+  下方自然语言 UI 规则仅适用于用户明确重新启用时。
+- TXT 后端已实现于 metrology/txt_import.py、metrology/import_store.py。
+  前端只展示 modules.json 中已确认导入的 TXT 记录，不再读取 data/data.csv 打底。
+  空 DB 显示导入提示。Read input/ TXT 递归扫描子目录并保留相对路径，
+  先预览、手动确认版本再保存；不自动导入/选择最新版本，不删除旧 CSV 或手工草稿。
+  确认后的测量值与手工信息保存在同一记录；重导入保留手工字段和 parttree。
+  中心距按 TXT 第 12/13 项作为左/右距离：左 abs(first)、右 -abs(second)，
+  结果 (左-右)/2；不再使用 first>0.1 判断符号，任一缺失则结果缺失。
+  文件名 T/P 类型位原样进入完整 SN；手工组件信息保存在本地 JSON。
+  本轮不要重写后端或改变判选规则。
+- 验证：MPLBACKEND=Agg .venv/bin/python -m pytest -q tests/test_app.py，
+  然后完整 pytest -q。只报告实际结果，不把历史测试计数当作当前通过证明。
 
 ## Purpose
 

@@ -15,10 +15,11 @@ The LLM entry point is hidden in the current UI. The existing router, tool and
 trace code is retained; the previous panel is preserved in `llm_ui.py` but is
 not imported or mounted by `app.py`.
 
-1. Start `streamlit run app.py`. On **Data**, click **Import TXT**.
+1. Start `streamlit run app.py`. In the sidebar, click **Import TXT**.
 2. Upload one or more TXT files and click **Preview uploaded TXT**, or put TXT
-   files directly in `input/` and click **Read input/ TXT**. This is a manual,
-   non-recursive scan, not continuous monitoring. Both `.TXT` and `.txt` work.
+   files under `input/` (including dated subfolders) and click **Read input/ TXT**.
+   This is a manual recursive preview, not continuous monitoring. Both `.TXT`
+   and `.txt` work. Relative paths distinguish files with the same name.
 3. Inspect the preview, confirm/edit Module SN and optional Batch, uncheck
    unwanted measurement versions, then click **Import confirmed TXT**.
    `P1000034_1.TXT` pre-fills `20WMOHP1000034`, and `T1000001.TXT` pre-fills
@@ -27,14 +28,20 @@ not imported or mounted by `app.py`.
    a manually entered Module SN. Multiple selected files for the same SN are
    rejected, not silently resolved by filename order. Existing modules require
    the explicit replacement checkbox.
-4. Select modules using the existing SN multiselect, then click **Edit module**.
+4. In **Module Info**, expand a module row and click **Edit info** inside that row.
+   No SN multiselect selection is required for editing. TXT measurements remain
+   read-only; correction requires reimport. **Cancel** discards unsaved edits.
    Fill the HV Hybrid, LV Hybrid and Flex SN inputs; inspection and weight fields
    are under **Inspection, weights & other metadata**. Save using
    **Save module metadata**. Default relation rows are Module → Hybrid (HV/LV)
    and Module → Module_flex (empty position), matching prior local exports.
    All relation fields remain editable under **Advanced parttree editor**; add
    Sensor/ASIC rows under their real parent SNs and use **Save parttree** there.
-   The two forms save separately. Empty child SNs remain drafts. No component SN
+   The two forms save separately and return to read-only details after saving.
+   Only one module can be edited at a time. Collapsing the row, changing the SN
+   or status filter, or leaving the page discards unsaved edits. Concurrent saves
+   are checked against the revision captured when editing began.
+   Empty child SNs remain drafts. No component SN
    is inferred. Simple SN edits retain the other relationship rows. If a component
    already has child relations, change its SN and the corresponding parent links
    together in the advanced editor.
@@ -49,13 +56,15 @@ Only the confirmed **21-measurement** layout is accepted. Incorrect item counts,
 tags and numbers produce per-file errors; valid files can still be imported.
 The sentinel `±999.99999` becomes missing data. Sensor and ASIC gaps are converted
 from mm to µm, dimensions/thickness remain mm, and rotations remain degrees.
-The center-distance calculation retains the confirmed `transfer2DB` convention:
-if the first input is `> 0.1`, negate the absolute second input; otherwise take
-its absolute value; the result is `(first - second) / 2`.
+The center-distance calculation uses left `abs(first)` and right `-abs(second)`,
+then `(left - right) / 2`. There is no 0.1-dependent sign switch.
 
 Imported data is saved in **`data/imported/modules.json`**, not in `data/data.csv`.
-The dashboard overlays saved records by `SERIAL_NUMBER`; saved records take
-precedence for those modules. Reimport replaces only TXT measurement fields and
+The dashboard reads only confirmed TXT snapshots from this store; it does not
+load legacy `data/data.csv` measurements. An empty store shows an empty DB with
+an import prompt, not CSV fallback data. Previewing files alone does not populate
+the DB. Legacy metadata-only drafts remain stored but are not displayed until
+their TXT measurements are imported. Reimport replaces only TXT measurement fields and
 source provenance, retaining manual flags, weights, Batch (unless a new nonblank
 Batch is supplied), and parttree relationships. Blank flags/weights are not
 assumed to pass. The current specs JSON is not changed by import.
@@ -63,7 +72,8 @@ assumed to pass. The current specs JSON is not changed by import.
 the module_qf template has no corresponding columns. No automatic glue-weight
 calculation is added without component weights.
 
-The store records source filename, SHA-256 and import time. Writes are atomic
+The store records source filename, relative input path (for folder imports),
+SHA-256 and import time. Writes are atomic
 and revision-checked to prevent stale-session overwrites. Back up this JSON
 along with the original TXT files; it is local runtime data and excluded from
 Git. If a process is killed during a save, a stale `modules.json.lock` directory
@@ -279,15 +289,51 @@ source .venv/bin/activate
 streamlit run app.py
 ```
 
-The current frontend has two views:
+The sidebar stays expanded on desktop, with larger navigation buttons.
+The single SN selector sits below the HGTD Metrology title on Module Info only.
+Leave it empty to show all modules; selecting SNs filters the list,
+statistics and plots together. Exporting requires explicit SN selections;
+editing targets the expanded module row.
 
-- **Data** (default): module overview and loading-status counts. Leave the
-  single SN selector empty to view all modules, or select SNs to narrow the list.
-  Import, edit and export panels only appear after clicking their buttons.
-  Editing/exporting requires an explicit selection. Full measurement columns,
-  advanced relationship fields, provenance and issue details are collapsed.
-- **Analysis**: select modules to inspect statistics, loading checks and plots.
-  Choose one plot type at a time. The data view does not build analysis plots.
+- **Module Info** is one continuous page: Module List Summary, then
+  Statistics, then Plots. GOOD / SPARE / BAD / UNKNOWN use green / yellow / red /
+  gray status cards and row markers, with text labels as well as colors.
+  Click a status button to filter the module table, statistics and plots; click
+  the active status again to clear it. Counts describe the current SN
+  scope, so other statuses remain selectable. The list uses aligned table-style
+  columns with colored STATUS badges. Click anywhere on a module row to show its
+  combined Details & Checks table directly beneath that row, before the next
+  module. Click the row again to collapse it; no selection checkbox is needed.
+  Multiple rows may be open independently. Unchecked
+  metadata has no pass/fail; disabled checks show SKIPPED and enabled checks
+  lacking data show ⚠ MISSING in PASS. This marks an incomplete check, not an
+  automatic overall UNKNOWN classification. Plots use a horizontal menu and render only the selected chart.
+  No Modules/Analysis tabs remain.
+- **Overview** is the default page for a new session and retains the existing
+  summary charts and batch summary. It always shows all modules without an SN
+  selector. Returning to Module Info restores its previous SN selection.
+- Import and export buttons live in the sidebar. Editing is inline in the
+  expanded module row, with explicit save/cancel actions. Full parttree and issue
+  details stay folded.
+
+`ui.css` controls presentation only. Stateful module expanders use the locally
+validated Streamlit 1.60 API; `requirements.txt` records this minimum version.
+
+In the combined Details & Checks table, FIELD text is black for enabled criteria
+and gray for disabled criteria. Only the field-name text is styled, not its
+background or other cells. Ordinary metadata stays unchanged and hidden specs
+stay hidden. There is no separate loading-criteria panel.
+Boolean values display as True/False in VALUE; missing values display as blank
+cells while remaining missing in the underlying data.
+The redundant REQUIRED column is hidden without changing backend requirements.
+
+Raw ASIC-to-flex OUTER/CENTER rows and their HV/LV aliases show the same configured
+range as the MEAN rows (mm). Each raw sensor-gap row shows the average-sensor-gap
+range (um). These supplemental point checks are computed by the backend for
+detail display only; aggregate loading rules remain unchanged. ASIC_GAP appears
+beside the module dimensions, even when disabled (unless `visible` is false).
+TXT import supplies ASIC_GAP from its measured value; missing TXT measurements
+stay missing rather than being filled from legacy CSV data.
 
 Import errors and parttree export omissions are summarized once, with details
 available on expansion. **Close panel** leaves saved data unchanged.

@@ -1,5 +1,6 @@
 """Thin Streamlit controls for the deterministic DB maintenance backend."""
 from pathlib import Path
+from copy import deepcopy
 
 import pandas as pd
 import streamlit as st
@@ -13,10 +14,22 @@ from metrology.txt_import import (
 )
 
 
+DEFAULT_FALSE_FIELDS = {
+    "GLUE_WB", "GLUE_SIDE", "GLUE_HV", "MODULE_FLEX_OVERHANGS_SENSOR",
+}
+
+
+def edit_field_value(field, value):
+    """Prefill only the four agreed inspection flags; persist on explicit save."""
+    if pd.isna(value) or (isinstance(value, str) and not value.strip()):
+        return "False" if field in DEFAULT_FALSE_FIELDS else ""
+    return str(value)
+
+
 def render_import_panel(base, store, store_path, input_path):
     st.subheader("TXT import")
-    st.caption("Preview → confirm Module SN → import. Conversion runs in the backend. "
-               "The original data/data.csv is not overwritten.")
+    st.caption("TXT → template preview → confirm import → DB. input/ includes subfolders. "
+               "Only confirmed imports are displayed; legacy data/data.csv is not used.")
     uploaded = st.file_uploader("Metrology TXT files", type=["txt"], accept_multiple_files=True)
     upload_button, folder_button = st.columns(2)
     preview = None
@@ -38,7 +51,7 @@ def render_import_panel(base, store, store_path, input_path):
             with st.expander("Import error details"):
                 st.dataframe(pd.DataFrame(errors), hide_index=True)
         if records:
-            summary = [{"Import": True, "File": record["source"]["filename"],
+            summary = [{"Import": True, "File": record["source"].get("relative_path", record["source"]["filename"]),
                         "Module SN": record["measurements"]["SERIAL_NUMBER"], "Batch": ""}
                        for record in records]
             edited = st.data_editor(pd.DataFrame(summary), hide_index=True,
@@ -117,10 +130,39 @@ def update_component_inputs(tree, sn, bindings, values):
     return updated
 
 
-def render_edit_panel(base, df, store, store_path, selected):
-    st.subheader("Edit module")
-    sn = selected[0] if len(selected) == 1 else st.selectbox("Module to maintain", selected)
-    st.caption(sn)
+def cancel_module_edit():
+    st.session_state.pop("module_edit", None)
+
+
+def begin_module_edit(sn, store):
+    generation = st.session_state.get("module_edit_generation", 0) + 1
+    st.session_state["module_edit_generation"] = generation
+    st.session_state["module_edit"] = {
+        "sn": sn, "revision": store["revision"],
+        "record": deepcopy(store["modules"][sn]),
+        "key": f"{sn}_{store['revision']}_{generation}",
+    }
+
+
+def render_inline_module_editor(base, store, store_path, sn):
+    """Edit only this expanded row, using a snapshot for stale-save protection."""
+    edit = st.session_state.get("module_edit")
+    active = edit is not None and edit["sn"] == sn
+    _, action = st.columns([4, 1])
+    if not active:
+        action.button("Edit info", key=f"edit_info_{sn}", width="stretch",
+                      disabled=edit is not None, on_click=begin_module_edit, args=(sn, store))
+        return False
+    action.button("Cancel", key=f"cancel_edit_{sn}", width="stretch", on_click=cancel_module_edit)
+    st.caption("TXT measurements are read-only; reimport TXT to correct them. "
+               "Unsaved edits are discarded when cancelling, collapsing this row or leaving the view.")
+    snapshot = {"revision": edit["revision"], "modules": {sn: edit["record"]}}
+    render_edit_panel(base, pd.DataFrame([edit["record"]["measurements"]]),
+                      snapshot, store_path, sn, editor_key=edit["key"])
+    return True
+
+
+def render_edit_panel(base, df, store, store_path, sn, *, editor_key):
     record = store["modules"].get(sn)
     tree = record["parttree"] if record else default_parttree(sn)
     revision = store["revision"]
@@ -130,37 +172,49 @@ def render_edit_panel(base, df, store, store_path, selected):
         field for field in template_fields("module_qf_measurement_template.csv")
         if field not in TXT_FIELDS and field != "SERIAL_NUMBER"
     ] + ["GLUE_WEIGHT"]
-    current = [
-        {"Field": field, "Value": "" if pd.isna(module.get(field)) else str(module[field])}
-        for field in manual_fields
-    ]
+    leading = ["SERIAL_NUMBER", "BATCH", "MODULE_WIDTH", "MODULE_LENGTH", "ASIC_GAP"]
+    fields = list(dict.fromkeys(leading + list(module.index) + manual_fields))
 
-    with st.form(f"db_details_{sn}_{revision}"):
+    with st.form(f"db_details_{editor_key}"):
         entered = {}
         for column, binding in zip(st.columns(3), bindings):
             indices = binding["indices"]
             initial = (tree[indices[0]].get("child_serial_number") or "") if len(indices) == 1 else ""
             entered[binding["label"]] = column.text_input(
                 binding["label"], value=initial, disabled=len(indices) > 1,
-                key=f"component_{binding['label']}_{sn}_{revision}",
+                key=f"component_{binding['label']}_{editor_key}",
             )
         if any(len(binding["indices"]) > 1 for binding in bindings):
             st.warning("Duplicate component positions: use the advanced parttree editor.")
-        with st.expander("Inspection, weights & other metadata"):
-            st.caption("Blank remains UNKNOWN. Booleans: T/F or True/False. Weights: mg; pull force: g.")
-            manual = st.data_editor(
-                pd.DataFrame(current), disabled=["Field"], hide_index=True,
-                key=f"manual_{sn}_{revision}",
-            )
+        st.caption("Existing values are prefilled below; blank means missing. "
+                   "Unset GLUE_WB, GLUE_SIDE, GLUE_HV and MODULE_FLEX_OVERHANGS_SENSOR default to False on save. "
+                   "TXT measurements and module SN are read-only. "
+                   "Booleans: T/F, True/False or 0/1. Weights: mg; pull force: g.")
+        manual = {}
+        with st.container(border=True):
+            field_header, value_header = st.columns([2, 3])
+            field_header.markdown("**FIELD**")
+            value_header.markdown("**VALUE**")
+            for field in fields:
+                value = module.get(field)
+                field_column, value_column = st.columns([2, 3], vertical_alignment="center")
+                field_column.text(field)
+                entered_value = value_column.text_input(
+                    field, value=edit_field_value(field, value),
+                    disabled=field not in manual_fields, label_visibility="collapsed",
+                    key=f"field_{field}_{editor_key}",
+                )
+                if field in manual_fields:
+                    manual[field] = entered_value
         if st.form_submit_button("Save module metadata"):
             try:
                 updated = update_component_inputs(tree, sn, bindings, entered)
                 save_module_details(
-                    store_path, sn, base, dict(zip(manual["Field"], manual["Value"])),
+                    store_path, sn, base, manual,
                     updated, expected_revision=revision,
                 )
                 st.session_state["db_notice"] = f"Saved metadata for {sn}."
-                st.session_state.pop("db_action", None)
+                cancel_module_edit()
                 st.rerun()
             except (ValueError, OSError) as error:
                 st.error(str(error))
@@ -168,17 +222,17 @@ def render_edit_panel(base, df, store, store_path, selected):
     with st.expander("Advanced parttree editor"):
         st.caption("Add or edit Hybrid, Sensor, Module_flex and ASIC relations here. "
                    "Save this table separately from the basic fields above.")
-        with st.form(f"advanced_parttree_{sn}_{revision}"):
+        with st.form(f"advanced_parttree_{editor_key}"):
             edited_tree = st.data_editor(
                 pd.DataFrame(tree, columns=template_fields("parttree.csv")).fillna(""),
-                num_rows="dynamic", hide_index=True, key=f"parttree_{sn}_{revision}",
+                num_rows="dynamic", hide_index=True, key=f"parttree_{editor_key}",
             )
             if st.form_submit_button("Save parttree"):
                 try:
                     save_module_details(store_path, sn, base, {}, edited_tree.to_dict("records"),
                                         expected_revision=revision)
                     st.session_state["db_notice"] = f"Saved parttree for {sn}."
-                    st.session_state.pop("db_action", None)
+                    cancel_module_edit()
                     st.rerun()
                 except (ValueError, OSError) as error:
                     st.error(str(error))
@@ -208,19 +262,22 @@ def render_export_panel(df, store, selected):
 
 
 def render_db_actions(base: pd.DataFrame, df: pd.DataFrame, store: dict,
-                      store_path: Path, input_path: Path, selected: list[str]) -> None:
+                      store_path: Path, input_path: Path, selected: list[str],
+                      *, sidebar: bool = False) -> None:
     notice = st.session_state.pop("db_notice", None)
     if notice:
         st.success(notice)
     for column, label, action in zip(
-        st.columns(3), ["Import TXT", "Edit module", "Export"], ["import", "edit", "export"]
+        [st.sidebar] * 2 if sidebar else st.columns(2),
+        ["Import TXT", "Export"], ["import", "export"]
     ):
-        if column.button(label, disabled=action != "import" and not selected):
+        if column.button(label, disabled=action != "import" and not selected, width="stretch"):
             st.session_state["db_action"] = action
     action = st.session_state.get("db_action")
-    if not action:
+    if action not in {"import", "export"}:
+        st.session_state.pop("db_action", None)
         return
-    if action in {"edit", "export"} and not selected:
+    if action == "export" and not selected:
         st.session_state.pop("db_action", None)
         return
     if st.button("Close panel"):
@@ -230,7 +287,5 @@ def render_db_actions(base: pd.DataFrame, df: pd.DataFrame, store: dict,
     with st.container(border=True):
         if action == "import":
             render_import_panel(base, store, store_path, input_path)
-        elif action == "edit":
-            render_edit_panel(base, df, store, store_path, selected)
         elif action == "export":
             render_export_panel(df, store, selected)

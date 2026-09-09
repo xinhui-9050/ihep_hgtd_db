@@ -88,6 +88,22 @@ def _initial_record(sn: str, base: pd.DataFrame) -> dict:
     return {"measurements": row, "parttree": default_parttree(sn), "source": None}
 
 
+def empty_module_data() -> pd.DataFrame:
+    """Template schema only; never load legacy CSV measurements for the UI."""
+    columns = list(dict.fromkeys(template_fields("module_qf_measurement_template.csv")
+                                + ["BATCH", "ASIC_GAP", "GLUE_WEIGHT"]))
+    return normalize_data(pd.DataFrame(columns=columns))
+
+
+def confirmed_module_data(store: dict) -> pd.DataFrame:
+    """Show confirmed TXT snapshots and their saved manual metadata only."""
+    modules = {
+        sn: record for sn, record in store["modules"].items()
+        if isinstance(record.get("source"), dict) and record["source"].get("imported_at")
+    }
+    return merged_data(empty_module_data(), {**store, "modules": modules})
+
+
 def merged_data(base: pd.DataFrame, store: dict) -> pd.DataFrame:
     """Imported records override the same SN, without modifying the base CSV."""
     if not store["modules"]:

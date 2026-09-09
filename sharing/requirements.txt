@@ -1,0 +1,4 @@
+streamlit==1.60.0
+pandas==3.0.5
+matplotlib==3.11.1
+pydantic==2.13.4

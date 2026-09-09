@@ -89,8 +89,10 @@ def read_measurements(text: str) -> list[Decimal | None]:
 def calculate_center_gap(first: Decimal | None, second: Decimal | None) -> Decimal | None:
     if first is None or second is None:
         return None
-    second = -abs(second) if first > Decimal("0.1") else abs(second)
-    return (first - second) / 2
+    # TXT distances use the fixed convention: left positive, right negative.
+    left = abs(first)
+    right = -abs(second)
+    return (left - right) / 2
 
 
 def convert_txt(text: str, filename: str) -> dict:
@@ -132,18 +134,21 @@ def preview_txt_files(files: list[tuple[str, bytes]]) -> tuple[list[dict], list[
 
 
 def preview_input_directory(directory: str | Path) -> tuple[list[dict], list[dict]]:
-    """Manually scan one input directory; no watcher or implicit version selection."""
+    """Recursively preview input TXT files; no watcher or implicit version selection."""
     directory = Path(directory)
     if not directory.is_dir():
         raise ValueError(f"Input directory not found: {directory}")
     records, errors = [], []
-    for path in sorted(directory.iterdir()):
+    for path in sorted(directory.rglob("*")):
         if not path.is_file() or path.suffix.lower() != ".txt":
             continue
         try:
-            valid, invalid = preview_txt_files([(path.name, path.read_bytes())])
+            relative_path = path.relative_to(directory).as_posix()
+            valid, invalid = preview_txt_files([(relative_path, path.read_bytes())])
+            for record in valid:
+                record["source"]["relative_path"] = relative_path
             records.extend(valid)
             errors.extend(invalid)
         except OSError as error:
-            errors.append({"filename": path.name, "error": str(error)})
+            errors.append({"filename": path.relative_to(directory).as_posix(), "error": str(error)})
     return records, errors

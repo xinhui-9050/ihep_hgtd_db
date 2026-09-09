@@ -144,31 +144,22 @@ def plot_dimension_histograms(
 
     figure, axes = plt.subplots(1, 2, figsize=(12, 5))
 
-    axes[0].hist(result["MODULE_LENGTH"].dropna(), bins=bins)
-    axes[0].set_title("Module Length Distribution")
-    axes[0].set_xlabel("MODULE_LENGTH")
-    axes[0].set_ylabel("Count")
-    _draw_range_specification(
+    _plot_single_dimension_histogram(
         axes[0],
         result["MODULE_LENGTH"],
         length_specification,
-        orientation="vertical",
+        title="Module Length Distribution",
+        xlabel="MODULE_LENGTH",
+        bins=bins,
     )
-    axes[0].legend()
-    axes[0].grid(True, alpha=0.3)
-
-    axes[1].hist(result["MODULE_WIDTH"].dropna(), bins=bins)
-    axes[1].set_title("Module Width Distribution")
-    axes[1].set_xlabel("MODULE_WIDTH")
-    axes[1].set_ylabel("Count")
-    _draw_range_specification(
+    _plot_single_dimension_histogram(
         axes[1],
         result["MODULE_WIDTH"],
         width_specification,
-        orientation="vertical",
+        title="Module Width Distribution",
+        xlabel="MODULE_WIDTH",
+        bins=bins,
     )
-    axes[1].legend()
-    axes[1].grid(True, alpha=0.3)
 
     figure.tight_layout()
 
@@ -272,6 +263,169 @@ def plot_asic_mf_edge_metrics(
     )
     axes[1, 1].grid(True, alpha=0.3)
 
+    figure.tight_layout()
+
+    return figure
+
+
+def _plot_single_dimension_histogram(
+    axis: Axes,
+    values: pd.Series,
+    specification: dict[str, object],
+    *,
+    title: str,
+    xlabel: str,
+    bins: int,
+) -> None:
+    axis.hist(values.dropna(), bins=bins)
+    axis.set_title(title)
+    axis.set_xlabel(xlabel)
+    axis.set_ylabel("Count")
+    _draw_range_specification(
+        axis,
+        values,
+        specification,
+        orientation="vertical",
+    )
+    axis.legend()
+    axis.grid(True, alpha=0.3)
+
+
+def plot_module_width_histogram(
+    df: pd.DataFrame,
+    bins: int = 20,
+) -> Figure:
+    result = search_modules(df)
+    specifications = load_loading_specs()["loading"]
+
+    if result.empty:
+        raise ValueError("未找到模块")
+
+    figure, axis = plt.subplots(figsize=(6, 5))
+    _plot_single_dimension_histogram(
+        axis,
+        result["MODULE_WIDTH"],
+        specifications["module_width"],
+        title="Module Width Distribution",
+        xlabel="MODULE_WIDTH",
+        bins=bins,
+    )
+    figure.tight_layout()
+
+    return figure
+
+
+def plot_module_length_histogram(
+    df: pd.DataFrame,
+    bins: int = 20,
+) -> Figure:
+    result = search_modules(df)
+    specifications = load_loading_specs()["loading"]
+
+    if result.empty:
+        raise ValueError("未找到模块")
+
+    figure, axis = plt.subplots(figsize=(6, 5))
+    _plot_single_dimension_histogram(
+        axis,
+        result["MODULE_LENGTH"],
+        specifications["module_length"],
+        title="Module Length Distribution",
+        xlabel="MODULE_LENGTH",
+        bins=bins,
+    )
+    figure.tight_layout()
+
+    return figure
+
+
+_STATUS_ORDER = ["GOOD_FOR_LOADING", "GOOD_AS_SPARE", "BAD", "UNKNOWN"]
+_STATUS_LABELS = {
+    "GOOD_FOR_LOADING": "Good for loading",
+    "GOOD_AS_SPARE": "Good as spare",
+    "BAD": "Bad",
+    "UNKNOWN": "Unknown",
+}
+_STATUS_COLORS = {
+    "GOOD_FOR_LOADING": "tab:green",
+    "GOOD_AS_SPARE": "tab:orange",
+    "BAD": "tab:red",
+    "UNKNOWN": "tab:gray",
+}
+
+
+def _status_counts(
+    loading_status: dict[str, dict[str, object]],
+) -> dict[str, int]:
+    counts = {status: 0 for status in _STATUS_ORDER}
+    for result in loading_status.values():
+        status = result["STATUS"]
+        if status in counts:
+            counts[status] += 1
+    return counts
+
+
+def plot_loading_status_pie(
+    loading_status: dict[str, dict[str, object]],
+) -> Figure:
+    counts = _status_counts(loading_status)
+    labels = [_STATUS_LABELS[status] for status in _STATUS_ORDER]
+    values = [counts[status] for status in _STATUS_ORDER]
+    colors = [_STATUS_COLORS[status] for status in _STATUS_ORDER]
+
+    figure, axis = plt.subplots(figsize=(6, 5))
+    axis.pie(
+        values,
+        labels=labels,
+        colors=colors,
+        autopct="%1.1f%%",
+        startangle=90,
+    )
+    axis.set_title("Loading Status Distribution")
+    figure.tight_layout()
+
+    return figure
+
+
+def plot_batch_status_stacked(
+    loading_status: dict[str, dict[str, object]],
+) -> Figure:
+    batches = sorted(
+        {
+            result["BATCH"]
+            for result in loading_status.values()
+            if result["BATCH"] is not None
+        },
+        key=lambda value: str(value),
+    )
+    counts_by_batch = {
+        batch: _status_counts(
+            {
+                sn: result
+                for sn, result in loading_status.items()
+                if result["BATCH"] == batch
+            }
+        )
+        for batch in batches
+    }
+
+    figure, axis = plt.subplots(figsize=(6, 5))
+    bottom = [0] * len(batches)
+    for status in _STATUS_ORDER:
+        values = [counts_by_batch[batch][status] for batch in batches]
+        axis.bar(
+            batches,
+            values,
+            bottom=bottom,
+            label=_STATUS_LABELS[status],
+            color=_STATUS_COLORS[status],
+        )
+        bottom = [current + value for current, value in zip(bottom, values)]
+    axis.set_title("Loading Status by Batch")
+    axis.set_xlabel("BATCH")
+    axis.set_ylabel("Count")
+    axis.legend()
+    axis.grid(True, alpha=0.3, axis="y")
     figure.tight_layout()
 
     return figure

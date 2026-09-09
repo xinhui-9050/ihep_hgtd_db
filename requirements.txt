@@ -1,6 +1,6 @@
 pandas
 matplotlib
-streamlit
+streamlit>=1.60.0
 pydantic>=2,<3
 ollama>=0.6,<1
 pytest

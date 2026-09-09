@@ -106,12 +106,23 @@ def test_sentinel_propagation(sentinel):
 
 
 @pytest.mark.parametrize("first,second,expected", [
-    ("0.1", "-0.02", "0.04"), ("0.10001", "0.02", "0.060005"),
-    ("-0.1", "0.02", "-0.06"), ("0.10164", "0.03154", "0.06659"),
+    ("0.09999", "0.02", "0.059995"), ("0.1", "-0.02", "0.06"),
+    ("0.10001", "0.02", "0.060005"), ("-0.1", "0.02", "0.06"),
+    ("0.10164", "0.03154", "0.06659"), ("0.08", "-0.06", "0.07"),
+    ("-0.08", "-0.06", "0.07"), ("0", "0", "0"),
 ])
-def test_confirmed_center_distance_boundary(first, second, expected):
+def test_center_distance_uses_fixed_left_positive_right_negative(first, second, expected):
     assert calculate_center_gap(Decimal(first), Decimal(second)) == Decimal(expected)
     assert calculate_center_gap(None, Decimal(second)) is None
+    assert calculate_center_gap(Decimal(first), None) is None
+    assert calculate_center_gap(None, None) is None
+
+
+def test_txt_conversion_does_not_flip_center_sign_at_point_one():
+    values = SAMPLE_VALUES.copy()
+    values[11:13] = ["0.08", "0.06"]
+    row = convert_txt(sample_txt(values), "P1000034.TXT")
+    assert Decimal(row["DISTANCE_CENTER_MF_HYBRIDS"]) == Decimal("0.07")
 
 
 def test_batch_skips_bad_and_non_txt_files(tmp_path):
@@ -125,3 +136,19 @@ def test_batch_skips_bad_and_non_txt_files(tmp_path):
     records, errors = preview_txt_files([("bad.txt", b"\xff"), ("bad.csv", b"1")])
     assert records == []
     assert len(errors) == 2
+
+
+def test_recursive_preview_keeps_paths_and_all_versions_for_manual_choice(tmp_path):
+    for batch in ("20260902", "20260907"):
+        folder = tmp_path / "metrology" / "module" / batch / "data"
+        folder.mkdir(parents=True)
+        (folder / "P1000034.TXT").write_text(sample_txt())
+    (folder / "bad.TXT").write_text("incomplete")
+    records, errors = preview_input_directory(tmp_path)
+    assert len(records) == 2  # Neither version is silently selected or dropped.
+    assert {r["measurements"]["SERIAL_NUMBER"] for r in records} == {"20WMOHP1000034"}
+    assert {r["source"]["relative_path"] for r in records} == {
+        "metrology/module/20260902/data/P1000034.TXT",
+        "metrology/module/20260907/data/P1000034.TXT",
+    }
+    assert errors[0]["filename"] == "metrology/module/20260907/data/bad.TXT"
