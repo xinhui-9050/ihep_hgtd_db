@@ -33,6 +33,10 @@
     overflow-x: auto;
 }
 .st-key-module_list [class*="st-key-module_row_"] { min-width: 48rem; }
+/* HTML headers have no paragraph margin to offset Streamlit's -1rem compensation. */
+.st-key-module_list [data-testid="stMarkdownContainer"]:has(> .module-list-header) {
+    margin-bottom: 0;
+}
 .module-list-header,
 .st-key-module_list summary:not([data-testid="stExpanderDetails"] summary) [data-testid="stMarkdownContainer"] p {
     display: grid;

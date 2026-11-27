@@ -46,7 +46,7 @@ def module_detail_table(values: dict, checks: dict) -> pd.DataFrame:
             rows[field]["PASS"] = "⚠ MISSING"
         else:
             rows[field]["PASS"] = format_pass_indicator(check["PASS"])
-    leading = ["SERIAL_NUMBER", "BATCH", "MODULE_WIDTH", "MODULE_LENGTH", "ASIC_GAP"]
+    leading = ["SERIAL_NUMBER", "BATCH", "ASSEMBLY_DATE", "MODULE_WIDTH", "MODULE_LENGTH", "ASIC_GAP"]
     order = [field for field in leading if field in rows] + [field for field in rows if field not in leading]
     table = pd.DataFrame.from_dict(rows, orient="index").reindex(order)
     columns = [field for field in ("VALUE", "MIN", "MAX", "PASS") if field in table.columns]
@@ -70,3 +70,27 @@ def styled_module_detail_table(values: dict, checks: dict):
     # Clear nulls only in the display copy, not the backend/detail data.
     return (module_detail_table(values, checks).reset_index().fillna("").style
             .map(field_color, subset=["FIELD"]))
+
+
+def build_asic_metrics_table(
+    metrics: dict[str, dict[str, object]],
+) -> pd.DataFrame:
+    rows = []
+
+    for serial_number, module_metrics in metrics.items():
+        rows.append(
+            {
+                "SERIAL_NUMBER": serial_number,
+                "BATCH": module_metrics["BATCH"],
+                "HV_OUTER": module_metrics["HV"]["OUTER"],
+                "HV_CENTER": module_metrics["HV"]["CENTER"],
+                "HV_MEAN": module_metrics["HV"]["MEAN"],
+                "HV_DIFFERENCE": module_metrics["HV"]["DIFFERENCE"],
+                "LV_OUTER": module_metrics["LV"]["OUTER"],
+                "LV_CENTER": module_metrics["LV"]["CENTER"],
+                "LV_MEAN": module_metrics["LV"]["MEAN"],
+                "LV_DIFFERENCE": module_metrics["LV"]["DIFFERENCE"],
+            }
+        )
+
+    return pd.DataFrame(rows)

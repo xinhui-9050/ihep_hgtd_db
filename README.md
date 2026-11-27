@@ -9,13 +9,18 @@ UI, analysis, LLM, tool-interface, and testing rules.
 ## v0.2.0: DB import and export
 
 This release focuses on DB maintenance. TXT reading, conversion, persistence,
-and export run in `metrology/txt_import.py` and `metrology/import_store.py`;
-`db_ui.py` only renders Streamlit controls. No LLM call is needed for this workflow.
+and export run in `metrology/txt_import.py`, `metrology/import_store.py`, and
+`metrology/workspace.py`;
+`frontend/` renders Streamlit controls; `db_ui.py` retains compatibility imports only.
+No LLM call is needed for this workflow.
 The LLM entry point is hidden in the current UI. The existing router, tool and
 trace code is retained; the previous panel is preserved in `llm_ui.py` but is
 not imported or mounted by `app.py`.
 
-1. Start `streamlit run app.py`. In the sidebar, click **Import TXT**.
+1. Start `streamlit run app.py`. The dashboard loads **`data/data.csv`** by default.
+   After editing this CSV externally, click **Reload data**, refresh the page or
+   trigger a rerun to load the changes. In the sidebar, click **Import TXT** to add
+   measurements.
 2. Upload one or more TXT files and click **Preview uploaded TXT**, or put TXT
    files under `input/` (including dated subfolders) and click **Read input/ TXT**.
    This is a manual recursive preview, not continuous monitoring. Both `.TXT`
@@ -27,10 +32,12 @@ not imported or mounted by `app.py`.
    unrecognized filenames require
    a manually entered Module SN. Multiple selected files for the same SN are
    rejected, not silently resolved by filename order. Existing modules require
-   the explicit replacement checkbox.
+   the explicit replacement checkbox. Confirmation writes the selected measurements
+   into the same `data/data.csv`; previewing alone does not save them.
 4. In **Module Info**, expand a module row and click **Edit info** inside that row.
-   No SN multiselect selection is required for editing. TXT measurements remain
-   read-only; correction requires reimport. **Cancel** discards unsaved edits.
+   No SN multiselect selection is required for editing. Measurement fields remain
+   read-only in this form; correct them by reimporting TXT or editing the CSV.
+   **Cancel** discards unsaved edits.
    Fill the HV Hybrid, LV Hybrid and Flex SN inputs; inspection and weight fields
    are under **Inspection, weights & other metadata**. Save using
    **Save module metadata**. Default relation rows are Module → Hybrid (HV/LV)
@@ -40,12 +47,19 @@ not imported or mounted by `app.py`.
    The two forms save separately and return to read-only details after saving.
    Only one module can be edited at a time. Collapsing the row, changing the SN
    or status filter, or leaving the page discards unsaved edits. Concurrent saves
-   are checked against the revision captured when editing began.
+   are checked against the revision and file contents captured when editing began.
+   Metadata saves update `data/data.csv`; component edits update `data/parttree.csv`.
    Empty child SNs remain drafts. No component SN
    is inferred. Simple SN edits retain the other relationship rows. If a component
    already has child relations, change its SN and the corresponding parent links
    together in the advanced editor.
-5. Click **Export**, then download **module_qf** and **parttree** for the selected modules. CSV headers
+5. Existing component relations can also be loaded through **Import parttree**.
+   Use the five columns in `templates/parttree.csv`, with complete module and
+   component SNs. Review the preview before confirming; replacing an existing
+   module tree requires explicit selection. Other modules' trees are retained.
+   Direct changes to `data/parttree.csv` appear after **Reload data**, a page refresh
+   or a rerun.
+6. Click **Export**, then download **module_qf** and **parttree** for the selected modules. CSV headers
    and ordering come from the supplied templates under `templates/`; template
    example data is never copied into exports. Blank booleans stay blank and
    populated booleans export as `T` / `F`. Incomplete or disconnected parttree
@@ -59,30 +73,54 @@ from mm to µm, dimensions/thickness remain mm, and rotations remain degrees.
 The center-distance calculation uses left `abs(first)` and right `-abs(second)`,
 then `(left - right) / 2`. There is no 0.1-dependent sign switch.
 
-Imported data is saved in **`data/imported/modules.json`**, not in `data/data.csv`.
-The dashboard reads only confirmed TXT snapshots from this store; it does not
-load legacy `data/data.csv` measurements. An empty store shows an empty DB with
-an import prompt, not CSV fallback data. Previewing files alone does not populate
-the DB. Legacy metadata-only drafts remain stored but are not displayed until
-their TXT measurements are imported. Reimport replaces only TXT measurement fields and
-source provenance, retaining manual flags, weights, Batch (unless a new nonblank
-Batch is supplied), and parttree relationships. Blank flags/weights are not
-assumed to pass. The current specs JSON is not changed by import.
-`ASIC_GAP`, `BATCH`, and manually entered `GLUE_WEIGHT` remain internal because
-the module_qf template has no corresponding columns. No automatic glue-weight
-calculation is added without component weights.
+The live workspace uses three files:
 
-The store records source filename, relative input path (for folder imports),
-SHA-256 and import time. Writes are atomic
-and revision-checked to prevent stale-session overwrites. Back up this JSON
-along with the original TXT files; it is local runtime data and excluded from
-Git. If a process is killed during a save, a stale `modules.json.lock` directory
-may remain: stop all DB writers and verify none is active before removing that
-empty lock directory. Refresh the page after any externally changed store.
+- **`data/data.csv`** supplies the module list, measurements, Batch, inspection
+  flags, weights and other saved metadata. Its values are authoritative on every
+  page rerun; an old JSON measurement snapshot cannot override a CSV change.
+  The optional **`ASSEMBLY_DATE`** column follows `BATCH` and records the module's
+  assembly date as `YYYY-MM-DD` (for example, `2026-11-18`). Unknown dates stay
+  blank. The date is editable immediately after Batch in the module details form;
+  invalid formats or impossible calendar dates are rejected. TXT reimport retains
+  a saved date and never infers it from the import time or filename.
+- **`data/parttree.csv`** supplies component relationships using the existing
+  five-column template. Basic component fields, the advanced editor and confirmed
+  parttree imports save here. Draft rows with empty child SNs are retained locally;
+  incomplete rows are excluded from the official-template export with warnings.
+- **`data/imported/modules.json`** retains source provenance, revisions, deletion
+  archives and saved snapshots. When no parttree CSV exists yet, existing JSON
+  relationships are available during the transition; reading alone does not
+  rewrite the workspace.
 
-The original data CSV, specs, and source TXT files are never modified by this
-workflow. This release provides local CSV downloads only: no remote HGTD DB
-upload, background watcher, or metrology acquisition is performed.
+All CSV module rows are displayed, including rows not imported from TXT. An empty
+CSV shows an empty workspace with an import prompt. TXT reimport replaces only
+TXT measurement fields and source provenance, retaining manual flags, weights,
+Batch (unless a new nonblank Batch is supplied), and component relationships.
+`ASIC_GAP`, `BATCH`, and manually entered `GLUE_WEIGHT` are kept in the workspace
+CSV but omitted from module_qf export because that template has no corresponding
+columns. No glue weight is estimated from module weight. The four established
+inspection defaults still apply; other missing measurements and weights remain
+missing. Import does not change the specification limits.
+
+Overview groups assembly progress by `ASSEMBLY_DATE` instead of Batch, with daily
+counts, cumulative counts and loading-status totals. The chart occupies its own
+row, with chronological dates spaced equally and uniform bar widths. Modules
+without a date are listed separately and excluded from the dated cumulative count. The standard
+module_qf export keeps its original columns and does not include `ASSEMBLY_DATE`.
+
+Saved provenance records source filename, relative input path (for folder
+imports), SHA-256 and import time. Saves guard the JSON revision and hashes of
+the CSV and parttree files, so an old form or preview cannot overwrite an
+external edit. Related file writes use a common lock and roll back if a save
+fails. Deletion removes selected module rows and relations from the live CSVs
+and archives their complete records in JSON. Back up all three workspace files
+along with the original TXT files. Refresh the page after external file edits;
+there is no background file watcher.
+
+The specification files and source TXT files are unchanged by this workflow.
+Exports are local CSV downloads; no remote HGTD DB upload or metrology acquisition
+is performed. Shared demos are read-only snapshots of the current workspace and
+do not remain connected to the live CSV files.
 See [CHANGELOG.md](CHANGELOG.md) for the release scope.
 
 ## Architecture
@@ -113,6 +151,31 @@ The code is separated by responsibility:
 - `evaluation/`: version-controlled evaluation baseline and automated runner;
   generated files under `evaluation/results/` are ignored by Git.
 - `app.py`, `demo.py`, and `evaluate_llm.py`: runnable entry points.
+- `frontend/pages.py`: Overview and Module Info rendering with explicit data/spec/store inputs.
+- `frontend/editor.py`: inline metadata forms and a shared single/batch deletion confirmation flow.
+- `frontend/state.py`: editor snapshots, cancellation, navigation and filter callbacks; no DB writes.
+- `frontend/transfers.py`: TXT and parttree preview/import and template export controls.
+- `ui_tables.py`: pure display tables and formatting, without Streamlit calls.
+- `metrology/histograms.py`: grouped measurement histograms with stored units,
+  missing-data counts and JSON specification reference lines.
+- `metrology/module_metadata.py`: editable-field whitelist and component relation rules,
+  shared by the editor and storage layer.
+- `metrology/workspace.py`: CSV-authoritative loading, parttree association and
+  guarded saves across the CSV files and JSON snapshots. Legacy standalone JSON
+  helpers remain in `metrology/import_store.py`.
+
+Keep new UI code in its owning `frontend/` module, not in the compatibility shim `db_ui.py`.
+Backend modules never import UI modules. Sharing uses an explicit runtime-file allowlist in
+`tooling/build_share_demo.py`; update it when adding runtime modules, and run the isolated bundle test.
+
+Module Info → Plots → Histograms provides horizontal groups for Dimensions,
+Glue amount (`GLUE_WEIGHT`, mg), Module gaps (ASIC and both sensor sides, um),
+Loading glue heights (four `THICKNESS_*` positions, mm), and Alignment (edge
+distances, rotations and center distance). Histograms follow the current SN and
+status selection. Missing/invalid values are excluded rather than filled with zero;
+empty fields show UNKNOWN. Disabled specs use gray reference lines, hidden specs
+are not plotted, and out-of-spec measurements remain visible. These plots do not
+change the loading classification or calculate missing glue weight.
 
 ## Loading specifications
 
@@ -309,8 +372,8 @@ editing targets the expanded module row.
   lacking data show ⚠ MISSING in PASS. This marks an incomplete check, not an
   automatic overall UNKNOWN classification. Plots use a horizontal menu and render only the selected chart.
   No Modules/Analysis tabs remain.
-- **Overview** is the default page for a new session and retains the existing
-  summary charts and batch summary. It always shows all modules without an SN
+- **Overview** is the default page for a new session, showing status and size
+  charts plus assembly progress by date. It always shows all modules without an SN
   selector. Returning to Module Info restores its previous SN selection.
 - Import and export buttons live in the sidebar. Editing is inline in the
   expanded module row, with explicit save/cancel actions. Full parttree and issue
@@ -332,8 +395,9 @@ range as the MEAN rows (mm). Each raw sensor-gap row shows the average-sensor-ga
 range (um). These supplemental point checks are computed by the backend for
 detail display only; aggregate loading rules remain unchanged. ASIC_GAP appears
 beside the module dimensions, even when disabled (unless `visible` is false).
-TXT import supplies ASIC_GAP from its measured value; missing TXT measurements
-stay missing rather than being filled from legacy CSV data.
+TXT import supplies ASIC_GAP from its measured value and saves it in the CSV.
+A CSV without that field displays a missing value; missing TXT measurements are
+not estimated from other dimensions or old snapshots.
 
 Import errors and parttree export omissions are summarized once, with details
 available on expansion. **Close panel** leaves saved data unchanged.

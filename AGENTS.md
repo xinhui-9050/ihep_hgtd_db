@@ -1,10 +1,27 @@
 # LLM_DB Development Rules
 
-## 当前约定（2026-09-09，优先于下方历史 UI 描述）
+## 当前约定（2026-11-20，优先于下方历史 UI 描述）
 
 - 控制 token 消耗，只检查相关文件和必要差异，不重复梳理项目或扩展功能。
 - **只改代码和验证，不要 git add、commit、tag、push；用户自行发布。**
-- 保留现有工作区修改，不改用户格式、specs、原始 data/data.csv。
+- 保留现有工作区修改、用户格式和 specs。data/data.csv 是网页的当前数据源，
+  上传 TXT 确认导入及网页保存会更新它；不再把 CSV 当作只读历史文件。
+- 网页每次重新运行读取 data/data.csv 和 data/parttree.csv；直接编辑文件后可点
+  Reload data 或刷新网页。CSV 的测量/手工字段优先于 JSON 中的旧副本，包括空值。
+  parttree.csv 沿用模板的五列，通过完整 Module/组件 SN 关联，可预览后确认导入，
+  基本组件输入和高级关系表保存都写回该文件；保留多级关系和未填完的草稿。
+  metrology/workspace.py 统一加载与保存；modules.json 保留来源、revision、删除归档
+  和同步快照，不作为覆盖 CSV 的第二份测量数据源。读取不自动改写文件。
+  TXT 导入、手工信息保存、关系导入、删除共用文件快照检查和写入事务；表单/预览
+  开始后的 CSV、parttree 或 JSON 修改必须使旧保存失败，避免覆盖外部更新。
+  首次迁移遵从用户选择：已有 CSV 测量为准，保留网页新增的手工信息和组件关系。
+  分享包仍使用独立只读 JSON 快照，打包默认从当前 CSV 工作区生成。
+- ASSEMBLY_DATE 为可选的模块组装日期，格式严格为 YYYY-MM-DD 且必须是有效日历日期。
+  CSV 和详情/编辑表中放在 BATCH 后；未知日期留空，不从导入时间或文件名推断。
+  TXT 重导入保留已有组装日期，官方 module_qf 模板不新增该列。
+  Overview 用按组装日期的每日数量、累计数量和状态汇总代替批次汇总；日期未填的
+  模块单独计数，不放入时间线或有日期累计。原有总数、状态饼图和尺寸图保留。
+  组装进度图独占一行；日期按先后等间距排列，柱宽统一，不按实际日期间隔拉伸。
 - 当前前端为常驻桌面侧栏：Overview / Module Info 图标文字按钮及导入/导出。
   新会话默认 Overview，展示全部模块且不显示 SN 选择；单一完整 SN multiselect
   仅放在 Module Info 主区顶部，筛选同步作用于列表、统计、图，切页保留选择。
@@ -16,6 +33,10 @@
   不重复展示测量值。启用判据的 PASS=None 显示 ⚠ MISSING，禁用项 SKIPPED；
   普通元数据的 PASS 留空，不在 UI 重算判选，也不把缺失项直接等同于模块 UNKNOWN。
   Plots 使用横向单选菜单，只渲染选中的图。
+  Histograms 下用横向分组展示全部 TXT metrology 量及 GLUE_WEIGHT：尺寸、胶量(mg)、
+  ASIC/两侧 sensor gap(um)、四个胶点厚度(mm)、edge/rotation/center distance。
+  实现位于 metrology/histograms.py；沿用 SN/状态筛选、存储单位和 specs JSON，
+  标明样本/缺失数，缺失不填 0；禁用规格灰线参考，visible=false 隐藏，越界数据不裁掉。
   不使用独立 Loading criteria 面板；详情表 FIELD 列仅改文字颜色：
   启用判据黑色，禁用判据灰色，不加色框或背景色；普通元数据保持原样。
   visible=false 保持隐藏，未启用项不参与分类。
@@ -34,22 +55,34 @@
   仍遵守 JSON 的 enabled/visible，不因展示而启用，不为旧 CSV 猜测缺失值。
   Overview 的已有图表保留，不恢复旧 Modules/Analysis 分页。
 - ui.css 只控制显示；展开状态使用本地已验证的 Streamlit 1.60 API。
-  db_ui.py 保留独立基本信息/高级 parttree 保存表单，不丢失已有子件关系。
+  app.py 仅负责启动/加载/导航；frontend/pages.py 显式接收数据/specs/store，不读取入口全局变量。
+  frontend/editor.py 保留独立基本信息/高级 parttree 保存表单和共用删除确认流程。
+  frontend/state.py 集中管理会话快照和取消，frontend/transfers.py 负责导入/导出控件；
+  db_ui.py 仅保留旧导入兼容，不再添加实现。组件关系规则和可编辑字段白名单
+  统一在 metrology/module_metadata.py；存储层不能反向依赖前端。
+  新增运行模块需同步 tooling/build_share_demo.py 的分享包 allowlist，并验证独立运行。
+  不丢失已有子件关系。
   编辑入口为模块展开区内的 Edit info，不需要先选 SN；取消/保存后返回只读。
   一次只编辑一个模块，TXT 测量值不可在表单修改。切页/改筛选/收起模块丢弃未保存草稿。
   编辑开始时保存记录与 revision 快照，防止旧表单覆盖并发更新；嵌套编辑折叠框
   不应用外层模块行的表格 CSS。
+  Delete 不与 Edit 并列；先 Edit info，再展开 Delete this module，输入完整 SN 确认。
+  批量操作复用顶部 SN 多选框，仅明确选中且当前可见的模块进入 Edit selected modules；
+  空选择不允许批量删除。Edit 内再展开删除区，列出完整 SN 清单，输入 DELETE 数量确认。
+  单个/批量删除均使用开始 Edit 时的 revision，批量先校验全部目标再一次原子保存。
+  后端在同一次原子写入中归档完整记录到 modules.json 的 deleted_modules 并移出 modules；
+  不删除原始 TXT，不删除其他模块。取消/切页/筛选/收起退出确认；只读演示不提供删除。
 - LLM 入口隐藏，旧面板保留在 llm_ui.py，当前 app 不导入、不调用。
   下方自然语言 UI 规则仅适用于用户明确重新启用时。
-- TXT 后端已实现于 metrology/txt_import.py、metrology/import_store.py。
-  前端只展示 modules.json 中已确认导入的 TXT 记录，不再读取 data/data.csv 打底。
-  空 DB 显示导入提示。Read input/ TXT 递归扫描子目录并保留相对路径，
+- TXT 后端已实现于 metrology/txt_import.py、metrology/import_store.py，网页读写由
+  metrology/workspace.py 连接 CSV 与来源/归档存储。默认展示 data/data.csv 中的全部模块。
+  空 CSV 显示导入提示。Read input/ TXT 递归扫描子目录并保留相对路径，
   先预览、手动确认版本再保存；不自动导入/选择最新版本，不删除旧 CSV 或手工草稿。
   确认后的测量值与手工信息保存在同一记录；重导入保留手工字段和 parttree。
   中心距按 TXT 第 12/13 项作为左/右距离：左 abs(first)、右 -abs(second)，
   结果 (左-右)/2；不再使用 first>0.1 判断符号，任一缺失则结果缺失。
-  文件名 T/P 类型位原样进入完整 SN；手工组件信息保存在本地 JSON。
-  本轮不要重写后端或改变判选规则。
+  文件名 T/P 类型位原样进入完整 SN；组件信息写回 data/parttree.csv 并保留 JSON 快照。
+  不改变数值计算和判选规则。
 - 验证：MPLBACKEND=Agg .venv/bin/python -m pytest -q tests/test_app.py，
   然后完整 pytest -q。只报告实际结果，不把历史测试计数当作当前通过证明。
 

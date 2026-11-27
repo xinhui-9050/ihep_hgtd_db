@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from datetime import date
 from pathlib import Path
 
 import pandas as pd
@@ -34,6 +35,23 @@ def _to_boolean(series: pd.Series,
 def load_data(csv_path: str | Path) -> pd.DataFrame:
     df = pd.read_csv(csv_path)
     return normalize_data(df)
+
+
+def normalize_iso_dates(series: pd.Series, column_name: str) -> pd.Series:
+    """Keep optional dates as ISO strings and reject invalid calendar dates."""
+    values = series.astype("string").str.strip().replace("", pd.NA)
+    invalid = []
+    for value in values.dropna().unique():
+        try:
+            if date.fromisoformat(value).isoformat() != value:
+                raise ValueError("Noncanonical date")
+        except ValueError:
+            invalid.append(value)
+    if invalid:
+        raise ValueError(
+            f"{column_name} must use YYYY-MM-DD and be a valid calendar date: {invalid}"
+        )
+    return values
 
 
 def normalize_data(df: pd.DataFrame) -> pd.DataFrame:
@@ -75,12 +93,13 @@ def normalize_data(df: pd.DataFrame) -> pd.DataFrame:
     if missing_columns:
         raise ValueError(f"Missing necessary columns: {sorted(missing_columns)}")
 
-    for optional_column in ["ASIC_GAP", "GLUE_WEIGHT"]:
+    for optional_column in ["ASIC_GAP", "GLUE_WEIGHT", "ASSEMBLY_DATE"]:
         if optional_column not in df.columns:
             df[optional_column] = pd.NA
 
     df["SERIAL_NUMBER"] = df["SERIAL_NUMBER"].astype("string")
     df["BATCH"] = df["BATCH"].astype("string")
+    df["ASSEMBLY_DATE"] = normalize_iso_dates(df["ASSEMBLY_DATE"], "ASSEMBLY_DATE")
     df["MODULE_LENGTH"] = pd.to_numeric(df["MODULE_LENGTH"])
     df["MODULE_WIDTH"] = pd.to_numeric(df["MODULE_WIDTH"])
     df["GLUE_WB"] = _to_boolean(df["GLUE_WB"], "GLUE_WB")

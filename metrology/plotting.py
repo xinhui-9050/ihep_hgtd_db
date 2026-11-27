@@ -4,6 +4,7 @@ import matplotlib.pyplot as plt
 import pandas as pd
 from matplotlib.axes import Axes
 from matplotlib.figure import Figure
+from matplotlib.ticker import MaxNLocator
 
 from .asic_metrics import calculate_asic_mf_edge_metrics
 from .module_query import search_modules
@@ -428,4 +429,51 @@ def plot_batch_status_stacked(
     axis.grid(True, alpha=0.3, axis="y")
     figure.tight_layout()
 
+    return figure
+
+
+def plot_assembly_progress(progress: dict[str, object]) -> Figure:
+    """Render daily and cumulative counts with equally spaced assembly dates."""
+    rows = [row for row in progress["ROWS"] if row["ASSEMBLY_DATE"] is not None]
+    figure, axis = plt.subplots(figsize=(12, 5))
+    axis.set_title("Assembly Progress")
+    if not rows:
+        axis.text(0.5, 0.55, "No assembly dates recorded", ha="center", va="center",
+                  transform=axis.transAxes)
+        axis.text(0.5, 0.43, f"Date not recorded: {progress['UNDATED_COUNT']} modules",
+                  ha="center", va="center", color="dimgray", transform=axis.transAxes)
+        axis.set_axis_off()
+        figure.tight_layout()
+        return figure
+
+    dates = [row["ASSEMBLY_DATE"] for row in rows]
+    # Dates are chronological categories; elapsed time does not affect spacing.
+    positions = list(range(len(rows)))
+    bottom = [0] * len(rows)
+    for status in _STATUS_ORDER:
+        counts = [row[status] for row in rows]
+        axis.bar(positions, counts, width=0.7, bottom=bottom,
+                 label=_STATUS_LABELS[status], color=_STATUS_COLORS[status])
+        bottom = [base + count for base, count in zip(bottom, counts)]
+    axis.set_xlabel("Assembly date")
+    axis.set_ylabel("Modules assembled per day")
+    axis.set_ylim(bottom=0)
+    axis.yaxis.set_major_locator(MaxNLocator(integer=True))
+    axis.set_xticks(positions, labels=dates)
+    axis.tick_params(axis="x", labelrotation=35)
+    for label in axis.get_xticklabels():
+        label.set_ha("right")
+    axis.grid(True, alpha=0.3, axis="y")
+
+    cumulative = axis.twinx()
+    cumulative.step(positions, [row["CUMULATIVE_COUNT"] for row in rows], where="post",
+                    color="black", marker="o", linewidth=1.8, label="Cumulative (dated)")
+    cumulative.set_ylabel("Cumulative assembled modules")
+    cumulative.set_ylim(bottom=0)
+    cumulative.yaxis.set_major_locator(MaxNLocator(integer=True))
+    handles, labels = axis.get_legend_handles_labels()
+    line_handles, line_labels = cumulative.get_legend_handles_labels()
+    figure.legend(handles + line_handles, labels + line_labels, loc="lower center",
+                  ncols=2, fontsize=8, frameon=False)
+    figure.tight_layout(rect=(0, 0.14, 1, 1))
     return figure

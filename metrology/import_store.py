@@ -13,6 +13,7 @@ from pathlib import Path
 import pandas as pd
 
 from metrology.data_loader import normalize_data
+from metrology.module_metadata import editable_module_fields
 from metrology.txt_import import TXT_FIELDS, template_fields
 
 
@@ -97,7 +98,8 @@ def _initial_record(sn: str, base: pd.DataFrame) -> dict:
     if len(matches) > 1:
         raise ValueError(f"Non-unique module: {sn}")
     row = dict.fromkeys(template_fields("module_qf_measurement_template.csv"))
-    row.update({"SERIAL_NUMBER": sn, "BATCH": None, "ASIC_GAP": None, "GLUE_WEIGHT": None})
+    row.update({"SERIAL_NUMBER": sn, "BATCH": None, "ASSEMBLY_DATE": None,
+                "ASIC_GAP": None, "GLUE_WEIGHT": None})
     if not matches.empty:
         row.update({key: _cell(value) for key, value in matches.iloc[0].items()})
     return {"measurements": row, "parttree": default_parttree(sn), "source": None}
@@ -106,7 +108,7 @@ def _initial_record(sn: str, base: pd.DataFrame) -> dict:
 def empty_module_data() -> pd.DataFrame:
     """Template schema only; never load legacy CSV measurements for the UI."""
     columns = list(dict.fromkeys(template_fields("module_qf_measurement_template.csv")
-                                + ["BATCH", "ASIC_GAP", "GLUE_WEIGHT"]))
+                                + ["BATCH", "ASSEMBLY_DATE", "ASIC_GAP", "GLUE_WEIGHT"]))
     return normalize_data(pd.DataFrame(columns=columns))
 
 
@@ -164,8 +166,7 @@ def save_module_details(path: str | Path, sn: str, base: pd.DataFrame,
     store = load_store(path)
     if sn not in store["modules"] and sn not in base["SERIAL_NUMBER"].values:
         raise ValueError(f"Unknown module: {sn}")
-    allowed = (set(template_fields("module_qf_measurement_template.csv"))
-               - set(TXT_FIELDS) - {"SERIAL_NUMBER"}) | {"BATCH", "GLUE_WEIGHT"}
+    allowed = set(editable_module_fields())
     if set(manual_values) - allowed:
         raise ValueError("Only non-TXT fields can be edited here")
     for field in {"MODULE_WEIGHT", "GLUE_WEIGHT", "PULL_TEST_ASIC_0", "PULL_TEST_ASIC_1"}:
@@ -185,6 +186,41 @@ def save_module_details(path: str | Path, sn: str, base: pd.DataFrame,
     store["modules"][sn] = record
     merged_data(base, store)
     export_parttree(store, list(store["modules"]))
+    _write_store(path, store, expected_revision)
+
+
+def delete_imported_module(path: str | Path, sn: str, *, confirmed_sn: str,
+                           expected_revision: int) -> None:
+    """Atomically archive and remove one confirmed import, never its source TXT."""
+    if not isinstance(sn, str) or not sn or confirmed_sn != sn:
+        raise ValueError("Type the exact module SN to confirm deletion")
+    delete_imported_modules(path, [sn], confirmed_sns=[confirmed_sn], expected_revision=expected_revision)
+
+
+def delete_imported_modules(path: str | Path, sns: list[str], *, confirmed_sns: list[str],
+                            expected_revision: int) -> None:
+    """Validate every target before archiving the entire batch in one atomic write."""
+    if (not isinstance(sns, list) or not sns
+            or any(not isinstance(sn, str) or not sn.strip() for sn in sns)
+            or len(set(sns)) != len(sns)):
+        raise ValueError("Select a non-empty list of unique module SNs")
+    if confirmed_sns != sns:
+        raise ValueError("Confirmed module SNs do not match the deletion selection")
+    store = load_store(path)
+    if store["revision"] != expected_revision:
+        raise ValueError("Data changed in another session; reopen deletion before confirming")
+    for sn in sns:
+        record = store["modules"].get(sn)
+        if (record is None or not isinstance(record.get("source"), dict)
+                or not record["source"].get("imported_at")):
+            raise ValueError(f"Unknown confirmed imported module: {sn}")
+    archive = store.setdefault("deleted_modules", [])
+    if not isinstance(archive, list):
+        raise ValueError("Invalid deleted-module archive; deletion cancelled")
+    deleted_at = datetime.now(timezone.utc).isoformat()
+    for sn in sns:
+        archive.append({"serial_number": sn, "source_revision": store["revision"],
+                        "deleted_at": deleted_at, "record": store["modules"].pop(sn)})
     _write_store(path, store, expected_revision)
 
 
